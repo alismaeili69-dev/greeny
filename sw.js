@@ -1,5 +1,5 @@
 // Opens the app without a connection. The network copy wins whenever there is one.
-const CACHE = 'greeny-1', FILES = ['./', 'index.html', 'style.css', 'app.js', 'planner.js', 'data.js', 'art.js', 'sync.js', 'manifest.webmanifest', 'icon-180.png'];
+const CACHE = 'greeny-2', FILES = ['./', 'index.html', 'style.css', 'app.js', 'planner.js', 'data.js', 'art.js', 'sync.js', 'manifest.webmanifest', 'icon-180.png'];
 addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(clients.claim()));
 addEventListener('fetch', e => {

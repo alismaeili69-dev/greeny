@@ -1,78 +1,58 @@
-// Original poster art, drawn in flat inks. Each picture is 200 x 200.
-const P = (d, f, x = '') => `<path d="${d}" fill="${f}" ${x}/>`;
-const C = (x, y, r, f, a = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${a}/>`;
-const R = (x, y, w, h, f, a = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${a}/>`;
-const L = (d, s, w, a = '') => `<path d="${d}" fill="none" stroke="${s}" stroke-width="${w}" ${a}/>`;
+// Original line drawings: one ink line and one flat spot of color. Each picture is 200 x 200.
+const L = (d, a = '') => `<path d="${d}" ${a}/>`;
+const O = (x, y, r, a = '') => `<circle cx="${x}" cy="${y}" r="${r}" ${a}/>`;
+const spot = (n, inner) => `<g fill="var(--c${n})" stroke="none">${inner}</g>`;
+const ink = 'fill="currentColor" stroke="none"';
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
-const rays = (x, y, n, f, r = 260) => range(n, i => { const a = i * 2 * Math.PI / n, b = a + Math.PI / n; return P(`M${x} ${y}L${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}L${(x + r * Math.cos(b)).toFixed(1)} ${(y + r * Math.sin(b)).toFixed(1)}Z`, f); });
-const star = (x, y, r, f, k = .4) => P('M' + range(10, i => { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * k : r; return `${(x + q * Math.cos(a)).toFixed(1)} ${(y + q * Math.sin(a)).toFixed(1)}${i < 9 ? 'L' : 'Z'}`; }), f);
-const stars = (pts, f) => pts.map(([x, y, r = 2]) => C(x, y, r, f)).join('');
+const pt = (x, y, r, deg) => `${(x + r * Math.sin(deg * Math.PI / 180)).toFixed(1)} ${(y - r * Math.cos(deg * Math.PI / 180)).toFixed(1)}`;
 
-// bg and ink color the strip around the picture.
+const signpost = (n, c, x, y) => spot(c, O(x, y, 34)) + L('M20 176L92 112H108L180 176M100 126V136M100 150V166') + L('M130 118V44') + L('M96 54H144L154 63L144 72H96Z') + (n > 1 ? L('M164 80H122L112 89L122 98H164Z') : '') + (n > 2 ? L('M104 28H140L150 36L140 44H104Z') : '');
 const ART = {
-  paris: { bg: '#1d3f72', ink: '#fff3d6', draw: () => R(0, 0, 200, 200, '#1d3f72') + C(138, 62, 44, '#ffd36b') + C(124, 54, 7, '#f2b544') + C(150, 78, 10, '#f2b544') + stars([[20, 26], [48, 52, 3], [70, 18], [184, 20, 3], [92, 40]], '#fff3d6') +
-    P('M62 150C70 120 74 88 77 40L81 28L85 40C88 88 92 120 100 150H89C87 138 75 138 73 150Z', '#0e1f3d') + R(69, 104, 24, 5, '#0e1f3d') + R(73, 76, 16, 4, '#0e1f3d') +
-    P('M0 150V122L14 108H40V126L52 118V150ZM108 150V116L120 102H148V120L160 110H182V98H190V112L200 118V150Z', '#0e1f3d') + [[16, 124], [28, 124], [126, 120], [138, 120], [170, 124]].map(([x, y]) => R(x, y, 6, 9, '#f2794b')).join('') +
-    R(0, 150, 200, 50, '#2c6b8f') + [[106, 158, 64], [118, 168, 44], [98, 178, 74], [124, 188, 34]].map(([x, y, w]) => R(x, y, w, 4, '#ffd36b')).join('') + [[10, 164, 40], [30, 182, 50]].map(([x, y, w]) => R(x, y, w, 3, '#0e1f3d')).join('') },
-  wall: { bg: '#e8553a', ink: '#2a0d12', draw: () => R(0, 0, 200, 200, '#8ed0d6') + C(104, 96, 34, '#ffd36b') + rays(104, 96, 14, '#ffffff55', 90) +
-    range(9, r => range(6, c => { const x = c * 40 - (r % 2 ? 20 : 0), y = r * 23 - 2, hole = Math.hypot((x + 19 - 104) / 1.05, y + 10 - 98) < 58; return hole ? '' : R(x, y, 37, 20, (r * 7 + c * 5) % 4 ? '#c93f2b' : '#e8553a', 'rx="1"'); })) + P('M60 200L82 166L104 182L126 160L150 200Z', '#8f2a20') + R(98, 132, 7, 26, '#2a0d12') + C(101.5, 127, 7, '#2a0d12') },
-  stairs: { bg: '#f0a92e', ink: '#33160a', draw: () => R(0, 0, 200, 200, '#f0a92e') + rays(150, 44, 18, '#ffd36b') + C(150, 44, 26, '#fff3d6') +
-    range(9, i => R(i * 18, 178 - i * 15, 200 - i * 18, 200, i % 2 ? '#7c2d1b' : '#a8431f')) + range(9, i => R(i * 18, 178 - i * 15, 200, 3, '#ffd36b')) +
-    [[26, 60, 1], [96, 24, .7]].map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})">${C(0, 0, 14, '#fff3d6')}${C(18, -7, 17, '#fff3d6')}${C(38, 0, 14, '#fff3d6')}${R(0, 0, 38, 14, '#fff3d6')}</g>`).join('') },
-  desert: { bg: '#f2794b', ink: '#33101f', draw: () => R(0, 0, 200, 200, '#f2794b') + R(0, 0, 200, 46, '#c23a5a') + R(0, 46, 200, 34, '#e35a4c') + C(100, 112, 46, '#ffd36b') + [96, 108, 120].map((y, i) => R(40, y, 120, 3 + i, '#f2794b')).join('') +
-    P('M0 126L36 104H66L84 126ZM140 126L156 96H188L200 112V126Z', '#7d2346') + R(0, 126, 200, 74, '#4a1733') + P('M94 126H106L156 200H44Z', '#24091b') + [[99, 132, 2, 8], [98.5, 148, 3, 12], [98, 170, 4, 20]].map(a => R(...a, '#ffd36b')).join('') +
-    [[34, 150, 1], [170, 142, .8]].map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})">${L('M0 20C4 -10 -2 -50 2 -82', '#24091b', 6)}${[-160, -125, -90, -55, -20].map(a => `<g transform="translate(2 -82) rotate(${a})">${P('M0 0C14 -12 32 -8 40 8C28 0 14 2 0 0Z', '#24091b')}</g>`).join('')}</g>`).join('') },
-  raven: { bg: '#5b2a6b', ink: '#ffe9c4', draw: () => R(0, 0, 200, 200, '#5b2a6b') + C(100, 84, 62, '#ffe9c4') + C(80, 66, 9, '#e9c98f') + C(122, 104, 13, '#e9c98f') +
-    P('M58 108C70 74 92 58 116 60C122 48 138 48 142 58L162 64L143 69C142 94 124 116 100 122L52 142L64 122L44 124Z', '#1d0b26') + C(133, 59, 2.6, '#f0a92e') + P('M72 108C86 92 102 88 116 92C104 104 90 112 72 108Z', '#3d1a4a') + L('M98 120V138M108 118V138', '#1d0b26', 3) +
-    P('M0 138H200V146H0ZM10 146H22V200H10ZM44 146H56V200H44ZM78 146H90V200H78ZM112 146H124V200H112ZM146 146H158V200H146ZM180 146H192V200H180Z', '#1d0b26') },
-  storm: { bg: '#2b3a42', ink: '#eef3ee', draw: () => R(0, 0, 200, 200, '#2b3a42') + P('M0 0H200V52C176 70 160 48 138 62C116 76 98 52 74 64C48 76 30 54 0 66Z', '#6f8790') + P('M118 58L78 118H102L84 168L142 96H114L138 58Z', '#ffd84a') + P('M0 200V150L38 118L62 142L96 160L140 128L170 146L200 122V200Z', '#121a1e') + P('M38 118L50 130L40 136L28 127ZM140 128L154 137L140 146L130 135Z', '#eef3ee') },
-  train: { bg: '#c23a2b', ink: '#ffeccc', draw: () => R(0, 0, 200, 200, '#f0a92e') + rays(100, 104, 16, '#ffd36b') + [[60, 36, 20], [84, 22, 24], [112, 30, 18], [136, 14, 16]].map(([x, y, r]) => C(x, y, r, '#ffeccc')).join('') + P('M88 40H112L108 62H92Z', '#241013') + C(100, 104, 50, '#241013') + C(100, 104, 41, '#c23a2b') + C(100, 104, 24, '#ffeccc') + C(100, 104, 15, '#ffd84a') + R(44, 142, 112, 14, '#241013') + P('M50 156H150L172 192H28Z', '#8a2218') + range(7, i => L(`M${58 + i * 14} 156L${40 + i * 20} 192`, '#ffeccc', 3)) + R(0, 192, 200, 8, '#241013') },
-  dunes: { bg: '#e2a13c', ink: '#3b1a0c', draw: () => R(0, 0, 200, 200, '#f6d48a') + C(146, 52, 26, '#e8553a') + P('M0 104C40 74 78 112 118 94C150 80 176 96 200 86V200H0Z', '#e2a13c') + P('M0 142C48 104 92 150 200 114V200H0Z', '#c4702a') + P('M0 176C70 138 120 186 200 152V200H0Z', '#7f3a1c') +
-    P('M44 126C44 110 50 104 56 104C62 88 70 88 76 102C82 86 92 88 96 104C102 108 104 98 106 84L116 80L120 86L112 90C112 106 110 118 100 122L100 146H96L94 124H60L58 148H54L52 124L48 146H44Z', '#3b1a0c') },
-  cosmos: { bg: '#a8202f', ink: '#fff0d2', draw: () => R(0, 0, 200, 200, '#a8202f') + stars([[22, 30, 3], [50, 14], [170, 28, 4], [186, 96], [16, 110], [40, 172, 3], [158, 176, 3], [120, 186], [92, 24]], '#fff0d2') + star(166, 146, 12, '#ffd36b') + star(34, 74, 9, '#ffd36b') +
-    `<g transform="rotate(-22 100 100)"><ellipse cx="100" cy="100" rx="88" ry="22" fill="none" stroke="#ffd36b" stroke-width="9"/>${C(100, 100, 46, '#f0a92e')}${P('M55 92C80 100 120 100 145 92L146 104C120 112 80 112 54 104Z', '#e8553a')}${P('M64 72C84 78 116 78 136 72L141 81C116 88 84 88 59 81Z', '#ffd36b')}${L('M12 100C12 112 52 122 100 122S188 112 188 100', '#ffd36b', 9)}</g>` },
-  tophat: { bg: '#1f6b5a', ink: '#fff0d2', draw: () => R(0, 0, 200, 200, '#1f6b5a') + rays(100, 100, 20, '#2a8570') + P('M56 38C80 28 122 28 146 38L138 128H64Z', '#140d14') + P('M64 104H140L138 128H64Z', '#a8202f') + range(5, i => C(74 + i * 14, 116, 5, '#e8e2d0')) + P('M20 126C50 116 152 116 182 126C176 150 130 154 100 154S26 150 20 126Z', '#140d14') + P('M70 44C66 70 70 92 72 102H78C76 80 76 60 80 42Z', '#463a46') +
-    L('M146 176C138 160 142 150 148 138', '#8fd07a', 5) + C(150, 124, 19, '#e23b3b') + L('M141 124C141 112 160 114 159 125C158 134 146 133 147 125C148 120 154 121 153 126', '#7d1420', 3) + P('M144 166C130 156 122 162 120 170C130 176 138 174 144 166Z', '#8fd07a') },
-  haze: { bg: '#6b2c91', ink: '#fff0d2', draw: () => R(0, 0, 200, 200, '#6b2c91') + ['#e23b7a', '#f2794b', '#ffd36b', '#1f9e96', '#e23b7a', '#f2794b'].map((f, i) => { const k = 1.35 - i * .2; return `<g transform="translate(100 112) scale(${k.toFixed(2)})">${P('M0 88C-52 88 -78 50 -66 8C-60 24 -50 28 -42 24C-58 -20 -30 -58 4 -96C0 -62 24 -48 34 -28C40 -36 40 -46 38 -56C64 -30 78 4 70 38C62 70 36 88 0 88Z', f)}</g>`; }).join('') + C(100, 150, 9, '#2a0d33') },
-  clock: { bg: '#2c6b8f', ink: '#fff3d6', draw: () => R(0, 0, 200, 200, '#2c6b8f') + rays(100, 100, 12, '#3a80a6') + C(100, 100, 74, '#12304a') + C(100, 100, 64, '#fff3d6') + range(12, i => `<g transform="rotate(${i * 30} 100 100)">${R(97, 42, 6, i % 3 ? 9 : 17, '#e8553a')}</g>`) + L('M100 100L100 58', '#12304a', 7, 'stroke-linecap="round"') + L('M100 100L130 118', '#12304a', 9, 'stroke-linecap="round"') + C(100, 100, 8, '#e8553a') },
-  crown: { bg: '#174f3f', ink: '#ffe9b0', draw: () => R(0, 0, 200, 200, '#174f3f') + rays(100, 118, 18, '#1f6b52') + P('M34 72L66 104L100 46L134 104L166 72L154 146H46Z', '#ffc233') + P('M100 46L134 104L166 72L154 146H100Z', '#ec9a1d') + R(44, 146, 112, 18, '#c23a2b') + range(5, i => C(60 + i * 20, 155, 5, '#ffe9b0')) + C(34, 68, 8, '#ffe9b0') + C(100, 40, 10, '#ffe9b0') + C(166, 68, 8, '#ffe9b0') + star(100, 118, 17, '#174f3f') },
-  lonestar: { bg: '#e8912d', ink: '#1c1d3b', draw: () => R(0, 0, 200, 200, '#1c1d3b') + R(0, 128, 200, 72, '#e8912d') + rays(100, 128, 24, '#3a3c70', 200) + R(0, 128, 200, 72, '#c4602a') + star(100, 84, 58, '#ffeccc') + star(100, 84, 36, '#e23b3b') + P('M0 200V166C40 150 64 168 100 158S170 150 200 164V200Z', '#5c2418') + P('M150 160V126H156V140H162V130H167V146H156V160ZM150 146H140V134H145V141H150Z', '#1c1d3b') },
-  eclipse: { bg: '#0f5e68', ink: '#e9fbf2', draw: () => R(0, 0, 200, 200, '#0f5e68') + ['#17808a', '#3fa9a3', '#8ed8bf', '#fff3c4'].map((f, i) => C(100, 78, 72 - i * 11, f)).join('') + C(106, 74, 34, '#0a2f3a') + R(0, 130, 200, 70, '#0a2f3a') + range(6, i => L(`M${20 + i * 6} ${140 + i * 10}Q${60} ${134 + i * 10} 100 ${140 + i * 10}T${180 - i * 6} ${140 + i * 10}`, ['#fff3c4', '#8ed8bf', '#3fa9a3'][i % 3], 3)) },
-  frets: { bg: '#d9483b', ink: '#fff0d2', draw: () => R(0, 0, 200, 200, '#d9483b') + `<g transform="rotate(-14 100 100)">${R(-40, 38, 280, 124, '#4a1d14')}${range(6, i => R(-10 + i * 46, 38, 4, 124, '#e9c98f'))}${range(6, i => R(-40, 48 + i * 20, 280, 1.4 + i * .5, '#fff0d2'))}${[[13, 49], [105, 49], [13, 69], [105, 69], [13, 89], [59, 89], [13, 109], [59, 109], [13, 129], [59, 129], [13, 149], [105, 149]].map(([x, y], i) => C(x + 24, y, 9, [2, 7, 10].includes(i) ? '#ffc233' : '#2fb0a5')).join('')}</g>` },
-  crossroads: { bg: '#27346b', ink: '#ffe9c4', draw: () => R(0, 0, 200, 200, '#27346b') + C(54, 50, 28, '#ffe9c4') + C(64, 42, 24, '#27346b') + stars([[110, 24], [150, 44, 3], [182, 18], [98, 62], [18, 92]], '#ffe9c4') + R(0, 110, 200, 90, '#1f7a6b') + P('M96 110H108L170 200H40Z', '#101733') + P('M0 142L200 128V150L0 172Z', '#101733') + L('M102 114V130M102 176V200', '#ffc233', 3, 'stroke-dasharray="7 6"') + R(147, 62, 6, 84, '#f0a92e') + P('M112 70H166L176 79L166 88H112Z', '#e8553a') + P('M188 94H136L126 103L136 112H188Z', '#ffc233') },
-  amp: { bg: '#f0a92e', ink: '#2a130b', draw: () => R(0, 0, 200, 200, '#e8553a') + range(5, i => C(100, 122, 150 - i * 20, i % 2 ? '#e8553a' : '#f0a92e')) + R(38, 44, 124, 136, '#2a130b', 'rx="8"') + R(48, 54, 104, 20, '#ffeccc') + range(5, i => C(60 + i * 20, 64, 6, '#c23a2b')) + R(48, 82, 104, 88, '#8a5a2b') + C(100, 126, 38, '#2a130b') + C(100, 126, 29, '#4d2b1a') + C(100, 126, 12, '#ffc233') + P('M80 44C80 32 120 32 120 44H112C112 39 88 39 88 44Z', '#2a130b') },
+  paris: () => spot(1, O(132, 70, 44)) + L('M12 156H52C66 126 72 92 76 34C80 92 86 126 100 156H188M60 128H92M68 96H84M64 156C66 138 86 138 88 156') + L('M36 172C52 166 60 178 76 172S100 178 116 172M96 186C108 181 116 190 130 186'),
+  wall: () => spot(2, '<rect x="66" y="56" width="68" height="112"/>') + L('M22 40H178M22 72H66M134 72H178M22 104H66M134 104H178M22 136H66M134 136H178M22 168H178M58 40V72M100 40V56M142 40V72M44 72V104M156 72V104M58 104V136M142 104V136M44 136V168M156 136V168') + L('M66 168V88C66 46 134 46 134 88V168'),
+  stairs: () => spot(1, O(146, 50, 30)) + L('M20 172H46V150H72V128H98V106H124V84H150V62H180'),
+  desert: () => spot(2, '<path d="M54 128A46 46 0 0 1 146 128Z"/>') + L('M14 128H186M92 128L64 184M108 128L136 184') + L('M42 160C48 128 40 96 46 62M46 62C34 50 22 54 16 66M46 62C36 42 24 38 14 42M46 62C48 42 60 34 70 36M46 62C60 52 72 56 78 68M46 62C52 66 56 76 54 86'),
+  raven: () => spot(5, O(106, 84, 50)) + L('M14 150C70 142 130 158 186 148') + L('M62 112C74 78 94 62 116 64C120 48 140 48 144 60L164 66L145 71C146 98 124 120 102 124L48 140L68 122L46 124L62 112C84 114 104 106 118 90M98 125V148M108 122V149') + O(133, 60, 2.4, ink),
+  storm: () => spot(1, '<path d="M112 62L68 126H98L82 178L142 106H110L132 62Z" transform="translate(8 6)"/>') + L('M112 62L68 126H98L82 178L142 106H110L132 62') + L('M52 74C28 72 28 42 54 44C58 18 98 16 106 38C128 22 160 40 150 62C168 64 166 78 150 76'),
+  train: () => spot(4, O(100, 112, 30)) + L('M100 156A46 46 0 1 1 100.1 156M100 130A18 18 0 1 1 100.1 130M84 68L80 42H120L116 68M50 156H150L170 180H30Z') + L('M100 34C82 34 84 14 100 18C106 4 128 8 126 22C142 18 150 36 134 40'),
+  dunes: () => spot(2, O(150, 54, 24)) + L('M10 154C54 128 92 172 136 150C158 140 176 146 190 152M30 178C70 162 110 186 150 174') + L('M48 146V122C44 104 50 98 58 100C64 80 74 82 80 98C86 80 96 82 100 100C106 104 108 92 110 78L122 74L126 80L117 85C117 104 114 118 104 122V148M96 150L94 122H62L60 142'),
+  cosmos: () => spot(3, O(100, 100, 40)) + O(106, 96, 40) + L('M68 116C36 134 14 140 18 128C24 112 74 84 120 68C164 54 190 54 184 66C180 76 162 88 144 98') + L('M36 52V64M30 58H42M160 150V166M152 158H168'),
+  tophat: () => spot(2, O(148, 128, 22)) + L('M66 124L56 44C80 34 122 34 146 44L139 106M63 102C84 110 108 111 128 107M66 124C40 122 22 128 20 136C32 158 96 158 130 150') + L('M148 130C142 124 152 118 156 126C160 138 140 142 137 130C134 112 160 106 166 122C172 142 150 154 138 146M150 150C148 164 142 174 134 184M144 168C154 160 162 162 166 168C158 174 150 174 144 168'),
+  haze: () => spot(5, '<path d="M100 172C66 172 50 146 58 118C64 128 70 128 74 124C66 92 84 70 104 48C102 72 118 80 124 94C144 124 138 172 100 172Z" transform="translate(12 4)"/>') + L('M100 176C54 176 36 142 48 106C54 118 60 120 66 116C54 78 80 48 106 20C102 48 122 62 130 78C136 72 136 64 134 56C168 92 170 176 100 176M100 160C76 160 68 142 74 126C80 134 86 132 88 126C84 108 96 94 106 82C104 98 118 106 122 120C128 142 120 160 100 160'),
+  clock: () => spot(3, O(110, 108, 52)) + O(100, 100, 62) + L('M100 58V100L128 116M100 38V46M162 100H154M100 162V154M38 100H46') + O(100, 100, 3, ink),
+  crown: () => spot(1, O(100, 116, 38)) + L('M50 154L34 78L68 108L100 50L132 108L166 78L150 154ZM54 138H146') + O(34, 71, 6) + O(100, 43, 6) + O(166, 71, 6),
+  lonestar: () => spot(2, O(108, 96, 42)) + L('M' + [0, 144, 288, 72, 216].map(a => pt(100, 100, 66, a)).join('L') + 'Z') + L('M20 178H180'),
+  eclipse: () => spot(4, O(88, 82, 44)) + O(112, 78, 44) + L('M22 146C42 138 58 154 78 146S114 154 134 146S166 152 178 146M46 162C62 155 76 169 92 162S122 169 154 162M76 178C88 173 98 183 124 178'),
+  frets: () => spot(4, O(118, 100, 20)) + L('M52 34V166M96 34V166M140 34V166M184 34V166') + range(6, i => L(`M16 ${50 + i * 20}H190`, `stroke-width="${1.2 + i * .3}"`)) + [[74, 50], [118, 70], [74, 90], [162, 110], [74, 130], [118, 150]].map(([x, y]) => O(x, y, 5.5, ink)).join(''),
+  sign1: () => signpost(1, 1, 60, 62), sign2: () => signpost(2, 3, 62, 78), sign3: () => signpost(3, 2, 64, 96),
+  amp: () => spot(4, O(112, 128, 34)) + L('M44 52H156V174H44ZM44 78H156M84 52C84 36 116 36 116 52') + O(100, 126, 34) + O(100, 126, 11) + range(4, i => O(64 + i * 24, 65, 4)),
+  pick: () => spot(3, '<path d="M54 58C82 40 126 40 154 58C160 100 130 146 104 168C78 146 48 100 54 58Z" transform="translate(12 6)"/>') + L('M46 54C76 36 122 36 152 54C158 98 126 146 99 168C72 146 40 98 46 54') + L('M70 82C88 72 106 92 126 80'),
+  cable: () => spot(2, O(112, 92, 36)) + L('M20 150C70 176 150 150 150 96C150 46 78 46 78 92C78 132 138 140 156 100C162 86 164 66 164 52M156 52H172V32H156ZM160 32V18H168V32'),
+  metronome: () => spot(1, O(126, 74, 22)) + L('M70 172L88 36H112L130 172ZM76 132H124M100 132L134 54') + O(126, 72, 5, ink),
+  bell: () => spot(1, O(112, 108, 40)) + L('M46 146C64 128 58 100 64 80C72 48 128 48 136 80C142 100 136 128 154 146ZM100 56V34M88 34H112') + L('M88 147C88 164 112 164 112 147'),
+  rays: () => spot(2, O(100, 100, 32)) + O(106, 96, 32) + range(12, i => L(`M${pt(103, 98, 48, i * 30)}L${pt(103, 98, i % 2 ? 62 : 78, i * 30)}`)),
+  stripes: () => spot(2, '<rect x="56" y="52" width="88" height="96"/>') + L('M30 60L164 176M58 24L52 180M24 132L178 84M92 20L176 142M30 92L182 34M130 24L98 182'),
+  shades: () => spot(3, O(66, 108, 26)) + L('M22 86H178M34 86C32 122 46 134 66 132C86 130 90 112 90 86M110 86C110 112 114 130 134 132C154 134 168 122 166 86M90 94C96 88 104 88 110 94'),
+  balloon: () => spot(5, O(112, 78, 40)) + L('M100 126C66 110 54 84 62 60C72 30 128 30 138 60C146 84 134 110 100 126ZM94 134H106L100 126ZM100 134C112 146 88 158 100 170S108 184 100 190M78 66C80 56 86 52 94 50'),
 };
-// The same crossroads later in the night and at sunrise, for the next two levels.
-const recolor = (art, map, bg, ink) => ({ bg, ink, draw: () => art.draw().replace(/#[0-9a-f]{6}/g, c => map[c] || c) });
-ART.crossroads2 = recolor(ART.crossroads, { '#27346b': '#7d2150', '#1f7a6b': '#c2472f', '#101733': '#2b0a1f', '#ffe9c4': '#ffd36b' }, '#7d2150', '#ffe9c4');
-ART.crossroads3 = recolor(ART.crossroads, { '#27346b': '#f0a92e', '#1f7a6b': '#5d7a2e', '#101733': '#33160a', '#ffe9c4': '#fff3d6', '#f0a92e': '#33160a', '#ffc233': '#fff3d6' }, '#f0a92e', '#33160a');
-// Any other group gets a record sleeve in its own colors.
-const INKS = [['#d9483b', '#ffc233', '#fff0d2', '#2a0d12'], ['#137a72', '#ff9b54', '#fff0d2', '#062b2b'], ['#f0a92e', '#c23a5a', '#fff3d6', '#33160a'], ['#32408f', '#f48fb1', '#fff0d2', '#0f1433'], ['#a23b72', '#ffd36b', '#fff0d2', '#2b0a1f'], ['#5d7a2e', '#ffd84a', '#fdf6d8', '#1b2609']];
+const record = n => () => spot(n, O(116, 110, 40)) + [66, 52, 40].map(r => O(100, 100, r)).join('') + O(100, 100, 18) + O(100, 100, 3, ink);
 const hash = s => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
-const sleeve = name => { const h = hash(name), [bg, a, ink, dark] = INKS[h % INKS.length], n = 8 + h % 9; return { bg, ink: h % INKS.length === 2 ? dark : ink, draw: () => R(0, 0, 200, 200, bg) + rays(100, 100, n, a) + C(100, 100, 66, dark) + [56, 47, 38].map(r => C(100, 100, r, 'none', `stroke="${bg}" stroke-width="2"`)).join('') + C(100, 100, 25, ink) + star(100, 100, 16, bg, .3 + (h % 5) / 10) }; };
 
 const RULES = [[/gary moore|parisienne/i, 'paris'], [/pink floyd/i, 'wall'], [/zeppelin|jimmy page/i, 'stairs'], [/eagles|california/i, 'desert'], [/ozzy/i, 'raven'], [/metallica/i, 'storm'], [/freddie king/i, 'train'], [/camel/i, 'dunes'], [/brian may|queen/i, 'cosmos'], [/slash|guns n/i, 'tophat'],
-  [/hendrix/i, 'haze'], [/clapton/i, 'clock'], [/b\.? ?b\.? ?king/i, 'crown'], [/srv|stevie ray/i, 'lonestar'], [/gilmour/i, 'eclipse'], [/pentatonic/i, 'frets'], [/blues rhythm|^rhythm/i, 'amp'], [/essentials 2/i, 'crossroads2'], [/essentials 3/i, 'crossroads3'], [/blues essential/i, 'crossroads']];
-export const artFor = (...names) => { for (const n of names) for (const [re, k] of RULES) if (re.test(n)) return ART[k]; return sleeve(names.at(-1)); };
-export const picture = (art, label = '') => `<svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${art.draw()}</svg>`;
+  [/hendrix/i, 'haze'], [/clapton/i, 'clock'], [/b\.? ?b\.? ?king/i, 'crown'], [/srv|stevie ray/i, 'lonestar'], [/gilmour/i, 'eclipse'], [/angus|ac ?\/?dc/i, 'bell'], [/santana/i, 'rays'], [/van halen/i, 'stripes'], [/bonamassa/i, 'shades'], [/mayer/i, 'balloon'],
+  [/pentatonic/i, 'frets'], [/blues rhythm/i, 'amp'], [/essentials 2/i, 'sign2'], [/essentials 3/i, 'sign3'], [/blues essential/i, 'sign1'], [/blues lick/i, 'pick'], [/rock lick/i, 'cable'], [/picking|speed/i, 'metronome']];
+// Any other group gets a record.
+export const artFor = (...names) => { for (const n of names) for (const [re, k] of RULES) if (re.test(n)) return ART[k]; return record(1 + hash(names.at(-1)) % 5); };
+export const picture = draw => `<svg class="line" viewBox="0 0 200 200" aria-hidden="true">${draw()}</svg>`;
+export const allArt = () => [...Object.values(ART), record(3)];
 
-// The burst guitar on the front poster. Scenes: dawn, night, day.
-const SCENES = { dawn: ['#f2673a', '#ffb93b', '#ffe08a'], night: ['#1c2a6b', '#2f479e', '#ffe9c4'], day: ['#0f7c78', '#2ba39a', '#ffd36b'] };
+// The guitar on the front page. The spot is low in the morning, high at night, wide at the weekend.
+const SPOT = { dawn: [2, 122, 284, 80], night: [3, 262, 122, 64], day: [1, 212, 222, 106] };
 export function poster(scene) {
-  const [sky, ray, sun] = SCENES[scene];
-  const body = 'M-28-172C-62-196-114-190-126-140C-135-100-104-78-106-45C-108-8-168 10-168 88C-168 168-92 202 0 202C92 202 168 168 168 88C168 10 108-5 104-45C101-75 130-95 124-127C119-152 86-148 72-130C58-110 44-100 28-104V-172Z';
-  const hills = scene === 'night' ? P('M0 330C70 280 120 318 190 300S330 268 400 306V400H0Z', '#101a4a') : P('M0 330C70 280 120 318 190 300S330 268 400 306V400H0Z', scene === 'dawn' ? '#b5315a' : '#0a4f57');
-  return `<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
-    <radialGradient id="burst" cx=".5" cy=".56" r=".62"><stop offset=".25" stop-color="#ffd85e"/><stop offset=".62" stop-color="#f3a02c"/><stop offset="1" stop-color="#a8371a"/></radialGradient><clipPath id="bodyclip"><path d="${body}"/></clipPath></defs>
-    ${R(0, 0, 400, 400, sky)}${rays(262, 190, 22, ray, 520)}${C(262, 190, 104, sun)}${scene === 'night' ? C(232, 164, 13, '#ecc98a') + C(300, 214, 19, '#ecc98a') + stars([[30, 150, 3], [70, 214], [112, 130], [376, 60, 3], [350, 330]], '#ffe9c4') : ''}${hills}
-    <g transform="translate(196 318) rotate(38) scale(.98)">
-      <path d="${body}" transform="translate(12 14)" fill="#0007"/>
-      <path d="${body}" fill="url(#burst)" stroke="#fff0cf" stroke-width="7"/><path d="${body}" fill="none" stroke="#5e1c10" stroke-width="1.5"/>
-      <g clip-path="url(#bodyclip)">${range(9, i => L(`M${-150 + i * 12} ${-160 + i * 30}C${-90 + i * 8} ${-130 + i * 30} -40 ${-150 + i * 34} 0 ${-120 + i * 34}S${100} ${-150 + i * 34} 170 ${-130 + i * 30}`, '#fff3', 5))}</g>
-      ${P('M-27-108V-560H27V-108Z', '#3a160d')}${L('M-27-108V-560M27-108V-560', '#fff0cf', 3)}${range(15, i => R(-27, -122 - i * (15 + i * 1.6), 54, 2.5, '#d9d2c0'))}${[-150, -196, -262, -330, -410].map(y => P(`M-17 ${y}H17L13 ${y - 15}H-13Z`, '#fff0cf')).join('')}
-      ${[-78, 38].map(y => R(-44, y, 88, 38, '#fff0cf', 'rx="5"') + R(-38, y + 4, 76, 15, '#1d120e') + R(-38, y + 19, 76, 15, '#fbe6b8') + range(6, i => C(-30 + i * 12, y + 26, 2.5, '#8a7a5c'))).join('')}
-      ${R(-48, 94, 96, 11, '#e9e4d6', 'rx="5"')}${R(-54, 126, 108, 14, '#cfc8b6', 'rx="7"')}${range(6, i => L(`M${-20 + i * 8}-560L${-28 + i * 11.2} 130`, '#fffbe9', 2.6 - i * .3))}
-      ${[[104, 52], [128, 92], [88, 112], [108, 150]].map(([x, y]) => C(x + 2, y + 3, 13, '#0005') + C(x, y, 12, '#e99a2a') + C(x, y, 6, '#ffd98a')).join('')}${C(-92, -140, 11, '#fff0cf')}${R(-94, -152, 4, 14, '#1d120e')}
-    </g></svg>`;
+  const [c, x, y, r] = SPOT[scene];
+  const body = 'M-24-112V-172C-62-196-114-190-126-140C-135-100-104-78-106-45C-108-8-168 10-168 88C-168 168-92 202 0 202C92 202 168 168 168 88C168 10 108-5 104-45C101-75 130-95 124-127C119-152 86-148 72-130C58-110 44-100 24-104';
+  return `<svg class="line" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${spot(c, O(x, y, r))}
+    <g transform="translate(146 263) rotate(38) scale(.6)" stroke-width="3">${L(body)}${L('M-24-112V-420M24-104V-420')}${range(11, i => L(`M-24 ${-128 - i * (17 + i * 1.4)}H24`, 'stroke-width="1.6"'))}
+    ${L('M-24-420C-34-430-36-440-34-452L-40-520C-20-512-10-526 0-518C10-526 20-512 40-520L34-452C36-440 34-430 24-420Z')}${[-446, -470, -494].map(h => O(-46, h, 6) + O(46, h, 6)).join('')}
+    ${L('M-42-74H42V-42H-42ZM-42 40H42V72H-42ZM-46 98H46M-50 128H50', 'stroke-linejoin="round"')}${range(6, i => L(`M${-15 + i * 6}-440L${-20 + i * 8} 128`, 'stroke-width="1"'))}${[[102, 56], [126, 96], [88, 112], [108, 150]].map(([a, b]) => O(a, b, 9)).join('')}</g></svg>`;
 }
-export const artKeys = Object.keys(ART); export const byKey = k => ART[k]; export { sleeve };

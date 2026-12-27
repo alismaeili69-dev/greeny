@@ -73,8 +73,8 @@ const linkName = u => /(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(u).hostname
 const anchors = list => list.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || linkName(l.url))}</a>`).join('');
 const ownLinks = i => anchors(i.links);
 const links = i => anchors([...i.links, ...(courseUrl(i) ? [{ name: 'Course page', url: courseUrl(i) }] : [])]);
-const cells = own => `<div class="cells" role="img" aria-label="Ratings, oldest first: ${own.map(s => P.RATINGS[s.rating]).join(', ')}">${own.map(s => `<i class="r${s.rating}"></i>`).join('')}</div>`;
-const key = () => `<p class="key">${[1, 2, 3, 4].map(n => `<span><i class="r${n}"></i>${P.RATINGS[n]}</span>`).join('')}</p>`;
+const cells = own => `<div class="cells" role="img" aria-label="Ratings, oldest first: ${own.map(s => P.RATINGS[s.rating]).join(', ')}">${own.map(s => `<i class="dot r${s.rating}"></i>`).join('')}</div>`;
+const key = () => `<p class="key">${[1, 2, 3, 4].map(n => `<span><i class="dot r${n}"></i>${P.RATINGS[n]}</span>`).join('')}</p>`;
 
 const art = i => artFor(i.name, i.group);
 const thumb = i => `<span class="art">${picture(art(i))}</span>`;
@@ -83,8 +83,8 @@ function drawToday() {
   const week = Array.from({ length: 7 }, (_, n) => P.addDays(start, n));
   const scene = P.isWeekend(day) ? 'day' : isToday && new Date().getHours() >= 15 ? 'night' : 'dawn';
   $('#top').className = 'poster ' + scene;
-  $('#top').innerHTML = `${poster(scene)}<div class="row"><p>${fmt(day, { day: 'numeric', month: 'long' })}</p><button class="pill" data-act="settings">Settings</button></div>
-    <h1>${fmt(day, { weekday: 'long' })}</h1>
+  $('#top').innerHTML = `<div class="row"><p>${fmt(day, { day: 'numeric', month: 'long' })}</p><button class="pill" data-act="settings">Settings</button></div>
+    ${poster(scene)}<h1>${fmt(day, { weekday: 'long' })}</h1>
     <div class="days">${week.map(d => `<button data-day="${d}" aria-pressed="${d === day}" class="${state.sessions.some(s => s.date === d) ? 'did' : ''}" aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}">${fmt(d, { weekday: 'short' })}<b>${P.toDate(d).getDate()}</b><i></i></button>`).join('')}</div>`;
   const logged = state.sessions.filter(s => s.date === day), showPlan = !past || state.plans[day];
   const intro = p.byClaude && p.note && showPlan ? `<b>From Claude:</b> ${esc(p.note)}` : P.isWeekend(day) && showPlan ? p.recap ? 'Play through what you worked on this week, shakiest first. Do it whenever suits you.' : day > today() ? 'This becomes a recap of your week once you have logged some sessions. No fixed time.' : 'No weekday sessions logged this week, so there is nothing to recap. Here is a short practice instead, at any time.' : day > today() ? 'A look ahead. The plan can change with what you log before then.' : '';
@@ -99,13 +99,13 @@ function drawToday() {
 const timeRange = (t, min) => { const [h, m] = t.split(':').map(Number), e = h * 60 + m + min; return `${h}:${String(m).padStart(2, '0')}–${Math.floor(e / 60) % 24}:${String(e % 60).padStart(2, '0')}`; };
 const doneBy = b => state.sessions.find(s => s.blockId === b.id);
 function block(b, live) {
-  const i = item(b.itemId), done = doneBy(b), a = i && art(i);
+  const i = item(b.itemId), done = doneBy(b);
   if (!i) return '';
-  return `<article class="strip ${done ? 'done' : ''}" style="--b:${a.bg};--i:${a.ink}"><div class="art">${picture(a)}${done ? `<div class="stamp"><b class="r${done.rating}">${P.RATINGS[done.rating]}</b></div>` : ''}<span class="min">${b.minutes} min</span></div>
-    <div><p>${esc(i.group)}</p><button class="name" data-item="${esc(i.id)}"><h3 class="t">${esc(i.name)}</h3></button>${done ? '' : `<p class="why">${esc(b.focus || i.focus || b.why)}</p>`}
-    <div class="wrap">${done ? '' : live ? `<button data-log="${esc(i.id)}" data-block="${esc(b.id)}">Log it</button><button class="ghost" data-swap="${esc(b.id)}">Swap</button>` : ''}${ownLinks(i)}</div></div></article>`;
+  return `<article class="strip ${done ? 'done' : ''}"><div class="art">${picture(art(i))}</div>
+    <div><p class="top"><span>${esc(i.group)}</span><span>${b.minutes} min</span></p><button class="name" data-item="${esc(i.id)}"><h3>${esc(i.name)}</h3></button>${done ? '' : `<p class="soft">${esc(b.focus || i.focus || b.why)}</p>`}
+    <div class="wrap">${done ? `<span class="rated"><i class="dot r${done.rating}"></i>${P.RATINGS[done.rating]}</span>` : live ? `<button data-log="${esc(i.id)}" data-block="${esc(b.id)}">Log it</button><button class="ghost" data-swap="${esc(b.id)}">Swap</button>` : ''}${ownLinks(i)}</div></div></article>`;
 }
-const session = s => `<li><div class="row"><h3>${esc(item(s.itemId)?.name || 'Deleted item')}</h3><button class="danger" data-unlog="${s.id}">Delete</button></div><p class="key"><span><i class="r${s.rating}"></i>${P.RATINGS[s.rating]}</span><span>${s.minutes} min</span></p>${s.note ? `<p>${esc(s.note)}</p>` : ''}</li>`;
+const session = s => `<li><div class="row"><h3>${esc(item(s.itemId)?.name || 'Deleted item')}</h3><button class="danger" data-unlog="${s.id}">Delete</button></div><p class="key"><span><i class="dot r${s.rating}"></i>${P.RATINGS[s.rating]}</span><span>${s.minutes} min</span></p>${s.note ? `<p>${esc(s.note)}</p>` : ''}</li>`;
 
 const label = i => { const s = P.itemStats(i, state.sessions, today()); return i.learning ? '<span class="learn">Learning now</span>' : `<span>${{ new: 'Not started', behind: 'Falling behind', weak: 'Needs work', strong: 'Going well', steady: plural(s.count, 'session') }[s.status]}</span>`; };
 const rowOf = i => `<button class="item" data-item="${esc(i.id)}"><span>${esc(i.name)}</span>${label(i)}</button>`;
@@ -117,17 +117,13 @@ function drawLibrary() {
   $('#view').innerHTML = sampleNote() + `<div class="pad"><div class="seg">${['skill', 'song'].map(k => `<button data-kind="${k}" aria-pressed="${k === kind}">${k === 'skill' ? 'Skills' : 'Songs'}</button>`).join('')}</div></div>` +
     (!groups.length ? `<p class="pad">No ${kind}s yet. Add your first one.</p>` : kind === 'song' ? part('Songs by artist', groups) : part('Courses', groups.filter(g => !isPlayer(g))) + part('Player studies', groups.filter(isPlayer)));
 }
-const groupSheet = g => openSheet(`<div class="cover">${picture(artFor(g))}<button class="pill" data-act="close">Close</button></div><h2 style="margin:18px 0 12px;font-size:34px">${esc(g)}</h2>${state.items.filter(i => i.type === kind && i.group === g).map(rowOf).join('')}`);
+const groupSheet = g => openSheet(`<div class="cover">${picture(artFor(g))}<button class="pill" data-act="close">Close</button></div><h2 style="margin:16px 0 8px;font-size:34px">${esc(g)}</h2>${state.items.filter(i => i.type === kind && i.group === g).map(rowOf).join('')}`);
 
-// The week as a record: one petal a day, longer for more minutes.
+// The week as seven strings: the bigger the circle, the longer you played.
 function disc(week, start) {
-  const mins = Array.from({ length: 7 }, (_, n) => { const d = P.addDays(start, n), of = k => week.filter(s => s.date === d && item(s.itemId)?.type === k).reduce((t, s) => t + s.minutes, 0); return [d, of('skill'), of('song')]; });
-  const top = Math.max(90, ...mins.map(([, a, b]) => a + b)), xy = (r, a) => `${(160 + r * Math.sin(a)).toFixed(1)} ${(160 - r * Math.cos(a)).toFixed(1)}`;
-  const petal = (r0, r1, n, f) => { const a = (n - .44) * 2 * Math.PI / 7, b = (n + .44) * 2 * Math.PI / 7; return r1 > r0 ? `<path d="M${xy(r0, a)}L${xy(r1, a)}A${r1} ${r1} 0 0 1 ${xy(r1, b)}L${xy(r0, b)}A${r0} ${r0} 0 0 0 ${xy(r0, a)}Z" fill="${f}"/>` : ''; };
-  const total = mins.reduce((t, [, a, b]) => t + a + b, 0), len = m => m / top * 84;
-  return `<div class="disc"><svg viewBox="0 0 320 320" role="img" aria-label="${mins.map(([d, a, b]) => `${fmt(d, { weekday: 'long' })} ${a + b} minutes`).join(', ')}"><circle cx="160" cy="160" r="134" fill="#160b15"/>${[60, 72, 84, 96, 108, 120].map(r => `<circle cx="160" cy="160" r="${r}" fill="none" stroke="#3b2436"/>`).join('')}
-    ${mins.map(([, a, b], n) => petal(48, 48 + len(a), n, '#2fb0a5') + petal(48 + len(a), 48 + len(a + b), n, '#f2673a')).join('')}<circle cx="160" cy="160" r="45" fill="#ffb93b"/><text x="160" y="164" style="font-size:30px;fill:#2a130b">${total}</text><text x="160" y="181" style="font-size:13px;fill:#2a130b">minutes</text>
-    ${mins.map(([d], n) => { const [x, y] = xy(147, n * 2 * Math.PI / 7).split(' '); return `<text x="${x}" y="${+y + 5}">${fmt(d, { weekday: 'short' })}</text>`; }).join('')}</svg></div>`;
+  const mins = Array.from({ length: 7 }, (_, n) => { const d = P.addDays(start, n); return [d, week.filter(s => s.date === d).reduce((t, s) => t + s.minutes, 0)]; });
+  const top = Math.max(90, ...mins.map(m => m[1])), x = n => 24 + n * 48.6;
+  return `<div class="disc"><svg class="line" viewBox="0 0 340 190" role="img" aria-label="${mins.map(([d, m]) => `${fmt(d, { weekday: 'long' })} ${m} minutes`).join(', ')}">${mins.map(([d, m], n) => `${m ? `<circle cx="${x(n)}" cy="${128 - m / top * 88}" r="${(23 * Math.sqrt(m / top)).toFixed(1)}" fill="var(--c1)" stroke="none"/>` : ''}<path d="M${x(n)} 12V140" stroke-width="1.4"/><text class="n" x="${x(n)}" y="162">${m || ''}</text><text x="${x(n)}" y="182">${fmt(d, { weekday: 'short' })}</text>`).join('')}</svg></div>`;
 }
 function drawProgress() {
   const t = today(), all = state.items.map(i => ({ i, s: P.itemStats(i, state.sessions, t) })), week = state.sessions.filter(s => s.date >= P.monday(t) && s.date <= t);
@@ -137,7 +133,7 @@ function drawProgress() {
   const part = (title, rows, text) => `<section class="pad"><h2>${title}</h2>${rows.length ? `<ul class="list">${rows.map(({ i, s }) => `<li class="track">${thumb(i)}<div><button class="name" data-item="${esc(i.id)}"><h3>${esc(i.name)}</h3></button><p class="soft">${esc(i.group)}. ${text(s)}</p>${cells(s.own.slice(-20))}</div></li>`).join('')}</ul>` : '<p class="soft">Nothing here right now.</p>'}</section>`;
   const played = s => s.since ? `Last played ${plural(s.since, 'day')} ago` : 'Played today';
   const is = (...x) => all.filter(o => x.includes(o.s.status));
-  $('#view').innerHTML = sampleNote() + (!sample && agent?.summary && state.sessions.length ? `<div class="pad"><p class="note"><b>From Claude:</b> ${esc(agent.summary)}</p></div>` : '') + `<section class="pad"><h2>This week</h2>${disc(week, P.monday(t))}<p class="key" style="justify-content:center"><span><i style="background:#2fb0a5"></i>Skills ${min('skill')} min</span><span><i style="background:#f2673a"></i>Songs ${min('song')} min</span></p></section>` + (state.sessions.length ? part('Falling behind', is('behind', 'weak').sort((x, y) => y.s.since / y.s.gap - x.s.since / x.s.gap), s => s.status === 'weak' ? 'Recent ratings are low' : `${plural(s.since, 'day')} since you played it, due every ${s.gap}`) +
+  $('#view').innerHTML = sampleNote() + (!sample && agent?.summary && state.sessions.length ? `<div class="pad"><p class="note"><b>From Claude:</b> ${esc(agent.summary)}</p></div>` : '') + `<section class="pad"><h2>This week</h2>${disc(week, P.monday(t))}<p class="soft">Skills ${min('skill')} min, songs ${min('song')} min</p></section>` + (state.sessions.length ? part('Falling behind', is('behind', 'weak').sort((x, y) => y.s.since / y.s.gap - x.s.since / x.s.gap), s => s.status === 'weak' ? 'Recent ratings are low' : `${plural(s.since, 'day')} since you played it, due every ${s.gap}`) +
     part('Going well', is('strong'), played) + part('In progress', is('steady'), played) + `<div class="pad">${key()}<p class="soft" style="margin-top:14px">${plural(is('new').length, 'item')} in your library not started yet.</p></div>`
     : `<div class="pad"><div class="note"><h2>Nothing logged yet</h2><p style="margin-bottom:10px">Rate each session after you play. This page then shows what is falling behind and what is going well.</p>${key()}<button class="main" data-act="sample">See it with sample practice</button></div></div>`);
 }
@@ -156,7 +152,7 @@ const head = t => `<div class="row"><h2>${esc(t)}</h2><button type="button" clas
 function logSheet(id, blockId = '') {
   const i = item(id), b = blockId && plan(today()).slots.flatMap(s => s.blocks).find(x => x.id === blockId);
   openSheet(`<form data-form="log" data-id="${esc(id)}" data-block="${esc(blockId)}">${head(i.name)}
-    <fieldset><legend>How did it go?</legend><div class="rate">${[1, 2, 3, 4].map(n => `<label><input type="radio" name="rating" value="${n}" required><span class="r${n}">${P.RATINGS[n]}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>How did it go?</legend><div class="rate">${[1, 2, 3, 4].map(n => `<label><input type="radio" name="rating" value="${n}" required><span><i class="dot r${n}"></i>${P.RATINGS[n]}</span></label>`).join('')}</div></fieldset>
     <label for="minutes">Minutes</label><div class="step" style="margin-top:-10px"><button type="button" class="quiet" data-step="-5" aria-label="5 minutes less">−5</button><input id="minutes" name="minutes" type="number" inputmode="numeric" min="1" max="600" required value="${b?.minutes || 15}"><button type="button" class="quiet" data-step="5" aria-label="5 minutes more">+5</button></div>
     <label>Note (optional)<textarea id="note" name="note" rows="2" placeholder="Tempo, tricky bar, what to fix next"></textarea></label>
     <button class="main">Save session</button></form>`);
