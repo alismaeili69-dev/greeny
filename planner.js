@@ -61,9 +61,13 @@ export function reason(item, state, date) {
 
 // Splits minutes over shares in steps of 5, keeping the exact total.
 export function split(total, shares) {
-  const sum = shares.reduce((a, b) => a + b, 0);
-  const out = shares.map(s => Math.max(5, Math.round(total * s / sum / 5) * 5));
-  out[out.length - 1] += total - out.reduce((a, b) => a + b, 0);
+  const sum = shares.reduce((a, b) => a + b, 0), want = shares.map(s => total * s / sum);
+  const out = want.map(w => Math.max(5, Math.floor(w / 5) * 5));
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const most = f => out.reduce((best, _, i) => f(i) > f(best) ? i : best, 0);
+  for (; left < 0; left += 5) out[most(i => out[i])] -= 5;
+  for (; left >= 5; left -= 5) out[most(i => want[i] - out[i])] += 5;
+  out[out.length - 1] += left;
   return out;
 }
 
@@ -75,14 +79,16 @@ export function weekItems(state, date) {
   }).sort((a, b) => a.avg - b.avg || b.times - a.times);
 }
 
-export function planDay(state, date) {
+// `avoid` holds items to leave out where there is something else to suggest.
+export function planDay(state, date, avoid = new Set()) {
   const { settings: c } = state, used = new Set();
   const make = (slot, spec) => {
     const mins = split(slot.minutes, spec.map(s => s[1]));
     slot.blocks = spec.map(([type], n) => {
-      let item = rank(type, state, date, used)[0];
-      // A song you are learning may come back in the evening.
-      if (slot.id === 'evening' && type === 'song') item = state.items.find(i => i.type === 'song' && i.learning) || item;
+      const ranked = rank(type, state, date, used);
+      let item = ranked.find(i => i.learning || !avoid.has(i.id)) || ranked[0];
+      // A song you are learning may come back in the evening, if there isn't another one to learn.
+      if (slot.id === 'evening' && type === 'song' && !item?.learning) item = state.items.find(i => i.type === 'song' && i.learning) || item;
       if (!item) return null;
       used.add(item.id);
       return { id: `${date}-${slot.id}-${n}`, itemId: item.id, minutes: mins[n], why: reason(item, state, date) };
@@ -90,12 +96,14 @@ export function planDay(state, date) {
     return slot;
   };
   if (isWeekend(date)) {
+    if (c.weekendMin < 10) return { date, recap: false, slots: [] };
     const slot = { id: 'recap', title: 'Weekend recap', start: '', minutes: c.weekendMin };
     let week = weekItems(state, date);
     const already = new Set(state.sessions.filter(s => s.date >= addDays(monday(date), 5) && s.date < date).map(s => s.itemId));
     const left = week.filter(w => !already.has(w.item.id));
     if (left.length) week = left;
     if (!week.length) return { date, recap: false, slots: [make({ ...slot, title: 'Weekend practice' }, [['skill', 1], ['song', 2]])] };
+    week = [...week.filter(w => !avoid.has(w.item.id)), ...week.filter(w => avoid.has(w.item.id))];
     week = week.slice(0, Math.max(1, Math.floor(c.weekendMin / 10)));
     const mins = split(c.weekendMin, week.map(w => w.avg < 2.5 ? 2 : 1));
     slot.blocks = week.map((w, n) => ({ id: `${date}-recap-${n}`, itemId: w.item.id, minutes: mins[n],

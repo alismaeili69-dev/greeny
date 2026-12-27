@@ -48,3 +48,8 @@ test('a save that collides is merged and retried', async () => {
   assert.deepEqual(merged.sessions.map(s => s.id).sort(), ['1', '2', '3']);
 });
 test('a wrong token is explained', async () => { globalThis.fetch = fake({}); await assert.rejects(sync({ ...conn, token: 'x' }, base), /did not accept the token/); });
+test('a broken plan file does not stop practice from being saved', async () => {
+  const files = { 'data/plans.json': { sha: 'p', content: btoa('{oops') } }; globalThis.fetch = fake(files);
+  const { plans } = await sync(conn, () => with_({}, [{ id: '1', u: 1 }]));
+  assert.ok(files['data/state.json'] && !plans);
+});

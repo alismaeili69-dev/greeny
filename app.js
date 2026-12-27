@@ -15,17 +15,28 @@ const fmt = (d, o) => P.toDate(d).toLocaleDateString('en-GB', o);
 const TABS = ['today', 'library', 'progress'];
 document.querySelectorAll('body > :is(header, main, nav, dialog, #toast)').forEach(n => n.remove()); // left by an older index.html
 document.body.insertAdjacentHTML('afterbegin', `<main id="pages">
-  <section class="page" data-page="today" aria-label="Today"><header><div class="row"><p id="date"></p><button class="pill" data-act="settings">Settings</button></div><div id="art"></div><h1 id="weekday"></h1>
-    <div id="days"></div><div class="weeks"><button class="text" data-week="-7">Week before</button><button class="text" data-act="now" id="now">Today</button><button class="text" data-week="7">Week after</button></div></header><div class="body"></div><p class="pad soft" id="status"></p></section>
-  <section class="page" data-page="library" aria-label="Library"><header class="plain"><div class="row"><h1>Library</h1><button class="pill" data-act="add" id="add"></button></div><div class="seg"><button data-kind="skill">Skills</button><button data-kind="song">Songs</button></div></header><div class="body"></div></section>
-  <section class="page" data-page="progress" aria-label="Progress"><header class="plain"><h1>Progress</h1></header><div class="body"></div></section></main>
+  <div class="snap"><section class="page" data-page="today" aria-label="Today"><header><div class="row"><p id="date"></p><button class="pill" data-act="settings">Settings</button></div><div id="art"></div><h1 id="weekday"></h1>
+    <div id="days"></div><div class="weeks"><button class="text" data-week="-7">Week before</button><button class="text" data-act="now" id="now">Today</button><button class="text" data-week="7">Week after</button></div></header><div class="body"></div><p class="pad soft" id="status"></p></section></div>
+  <div class="snap"><section class="page" data-page="library" aria-label="Library"><header class="plain"><div class="row"><h1>Library</h1><button class="pill" data-act="add" id="add"></button></div><div class="seg"><button data-kind="skill">Skills</button><button data-kind="song">Songs</button></div></header><div class="body"></div></section></div>
+  <div class="snap"><section class="page" data-page="progress" aria-label="Progress"><header class="plain"><h1>Progress</h1></header><div class="body"></div></section></div></main>
 <nav aria-label="Main">${TABS.map(t => `<button data-tab="${t}"><span>${t[0].toUpperCase() + t.slice(1)}</span></button>`).join('')}<i id="mark"></i></nav>
 <div id="shade"></div><dialog id="sheet"></dialog><div id="toast" role="status"></div>`);
-const pages = $('#pages'), page = t => pages.children[TABS.indexOf(t)], body = t => page(t).querySelector('.body');
+const pages = $('#pages'), page = t => pages.children[TABS.indexOf(t)].firstElementChild, body = t => page(t).querySelector('.body');
 
 // ---------- Movement ----------
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const move = (el, frames, duration = 300) => calm.matches ? null : el.animate(frames, { duration, easing: 'cubic-bezier(.32,.72,0,1)' });
+const ease = 'cubic-bezier(.32,.72,0,1)';
+const move = (el, frames, duration = 300) => calm.matches ? null : el.animate(frames, { duration, easing: ease });
+// Slides a row of pages to a new place: the scroll position jumps there and the pages glide after it. A browser's own
+// smooth scrolling can skip on iPhones when it is combined with snapping. Pages always slide, also with Reduce Motion on.
+function slideTo(box, left) {
+  // The boxes that snap stay put. Only what is inside them moves, or the browser would snap to the moving pages.
+  const kids = [...box.children].map(b => b.firstElementChild), here = kids[Math.round(box.scrollLeft / box.clientWidth)] || kids[0], from = here.getBoundingClientRect().left;
+  for (const k of kids) k.getAnimations().forEach(a => a.cancel());
+  box.scrollTo({ left, behavior: 'instant' });
+  const by = from - here.getBoundingClientRect().left;
+  if (Math.abs(by) > 1) for (const k of kids) if (Math.abs(k.parentElement.offsetLeft - left) < Math.abs(by) + box.clientWidth) k.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 420, easing: ease });
+}
 const glide = () => calm.matches ? 'instant' : 'smooth';
 // Puts new content in place. Unchanged content is left alone, so saving in the background never makes the page flicker.
 // With a direction it slides in from that side. Without one, rows marked data-k glide to their new spot.
@@ -64,12 +75,14 @@ let tab = 'today', day = today(), kind = 'skill', openDay = today(), shown = '';
 const CONN = 'greeny-connection', PLANS = 'greeny-plans';
 const canSync = /(^localhost|\.github\.io)$/.test(location.hostname);
 let conn = canSync ? get(CONN) : null, agent = get(PLANS), status = '', busy = false, again = false, timer;
+// What gets saved is always your own log, also while the sample is showing.
+const real = () => sample ? load() : state;
 async function runSync() {
   if (!conn || sample) return;
   if (busy) { again = true; return; }
   busy = true;
   try {
-    const { merged, plans } = await sync(conn, () => state);
+    const { merged, plans } = await sync(conn, real);
     if (sample) { busy = false; return; }
     // Merge again, so anything logged while the save was under way is kept and goes out next.
     const now = merge(state, merged);
@@ -93,7 +106,8 @@ const item = id => state.items.find(i => i.id === id);
 
 // Today's plan is kept once made, so logging a session doesn't reshuffle it.
 function plan(date) {
-  const usable = p => p?.slots?.length && p.slots.every(s => s.blocks?.length && s.blocks.every(b => b.id && item(b.itemId) && b.minutes > 0));
+  const usable = p => p?.slots?.length && p.slots.every(s => (!s.start || /^\d\d?:\d\d$/.test(s.start)) && s.blocks?.length && s.blocks.every(b => b.id && item(b.itemId) && b.minutes > 0));
+  if (date < today() && state.plans[date]) return state.plans[date];
   const kept = state.plans[date], theirs = !sample && agent?.days?.[date];
   // Claude's plan comes first, unless you changed today's plan yourself or already logged part of it.
   const own = usable(kept) && (kept.mine || kept.slots.some(s => s.blocks.some(doneBy)));
@@ -103,7 +117,12 @@ function plan(date) {
   if (date === today()) { state.plans[date] = p; save(); }
   return p;
 }
-const replan = () => { state.plans[today()] = { ...P.planDay(state, today()), mine: true }; };
+const blocks = p => p.slots.flatMap(s => s.blocks);
+const begun = () => blocks(plan(today())).some(doneBy);
+// A fresh set of suggestions, leaving out what the current plan holds where there is a choice.
+const replan = avoid => { state.plans[today()] = { ...P.planDay(state, today(), avoid), mine: true }; };
+// Changes part of today's plan and keeps the rest, also when Claude wrote it.
+function edit(fn) { const p = structuredClone(plan(today())); if (fn(p) === false) return false; p.mine = true; state.plans[today()] = p; return true; }
 
 // ---------- Screens ----------
 const linkUrl = u => { try { const x = new URL(/^https?:/i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; } catch { return ''; } };
@@ -125,14 +144,14 @@ function drawToday() {
   say($('#date'), fmt(day, { day: 'numeric', month: 'long' }));
   if (say($('#weekday'), fmt(day, { weekday: 'long' })) && dir) move($('#weekday'), [{ opacity: 0, transform: `translateX(${dir * 32}px)` }, { opacity: 1, transform: 'none' }]);
   drawDays();
-  const logged = state.sessions.filter(s => s.date === day), showPlan = !past || state.plans[day];
+  const logged = state.sessions.filter(s => s.date === day).sort((a, b) => (a.at || '') < (b.at || '') ? -1 : 1), showPlan = !past || state.plans[day];
   const intro = p.byClaude && p.note && showPlan ? `<b>From Claude:</b> ${esc(p.note)}` : P.isWeekend(day) && showPlan ? p.recap ? 'Play through what you worked on this week, shakiest first. Do it whenever suits you.' : day > today() ? 'This becomes a recap of your week once you have logged some sessions. No fixed time.' : 'No weekday sessions logged this week, so there is nothing to recap. Here is a short practice instead, at any time.' : day > today() ? 'A look ahead. The plan can change with what you log before then.' : '';
   paint(body('today'), sampleNote() +
     (storageOk ? '' : '<div class="pad"><p class="note">This browser is not saving your changes. They will be lost when you close the page.</p></div>') + (intro ? `<div class="pad" data-k="intro"><p class="note">${intro}</p></div>` : '') +
     (showPlan ? p.slots.map(s => `<section><div class="slot" data-k="${esc(s.id)}"><h2>${esc(s.title)}</h2><span>${s.start ? timeRange(s.start, s.minutes) : s.minutes + ' min'}</span></div>${s.blocks.map(b => block(b, isToday)).join('')}</section>`).join('') : '') +
     (isToday && !p.slots.length ? '<div class="pad"><p>No practice time is set for today. You can change this in Settings.</p></div>' : '') +
     `<div class="pad">${logged.length ? `<h2 data-k="logged">Logged, ${logged.reduce((n, s) => n + s.minutes, 0)} min</h2><ul class="list">${logged.map(session).join('')}</ul>` : past ? '<p class="soft">Nothing logged on this day.</p>' : ''}</div>` +
-    (day <= today() ? `<div class="pad wrap" data-k="more"><button class="quiet" data-act="pick">Log something else</button>${isToday && !p.slots.some(s => s.blocks.some(doneBy)) ? '<button class="quiet" data-act="replan">Make a new plan</button>' : ''}</div>` : ''), dir);
+    (day <= today() ? `<div class="pad wrap" data-k="more"><button class="quiet" data-act="pick">Log something else</button>${isToday && p.slots.length && !begun() ? `<button class="quiet" data-act="replan">Make a new plan</button>${p.mine && !sample && agent?.days?.[day] ? '<button class="quiet" data-act="theirs">Back to Claude\'s plan</button>' : ''}` : ''}</div>` : ''), dir);
   $('#status').textContent = conn && !sample ? status : '';
   shown = day;
 }
@@ -141,18 +160,18 @@ function drawDays() {
   const strip = $('#days'), t = today(), first = state.sessions.reduce((d, s) => s.date < d ? s.date : d, t), low = (...d) => d.sort()[0], high = (...d) => d.sort().at(-1);
   const from = low(P.monday(first), P.addDays(P.monday(t), -84), P.addDays(P.monday(day), -14)), to = high(P.addDays(P.monday(t), 28), P.addDays(P.monday(day), 14));
   const did = new Set(state.sessions.map(s => s.date)), weeks = Array.from({ length: P.daysBetween(from, to) / 7 + 1 }, (_, n) => P.addDays(from, n * 7));
-  const html = weeks.map(w => `<div class="week">${Array.from({ length: 7 }, (_, n) => P.addDays(w, n)).map(d => `<button data-day="${d}" class="${did.has(d) ? 'did' : ''} ${d === t ? 'now' : ''}" aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}">${fmt(d, { weekday: 'short' })}<b>${P.toDate(d).getDate()}</b><i></i></button>`).join('')}</div>`).join('');
+  const html = weeks.map(w => `<div class="snap"><div class="week">${Array.from({ length: 7 }, (_, n) => P.addDays(w, n)).map(d => `<button data-day="${d}" class="${did.has(d) ? 'did' : ''} ${d === t ? 'now' : ''}" aria-label="${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}">${fmt(d, { weekday: 'short' })}<b>${P.toDate(d).getDate()}</b><i></i></button>`).join('')}</div></div>`).join('');
   if (strip.html !== html) strip.innerHTML = strip.html = html;
   const at = d => P.daysBetween(from, P.monday(d)) / 7 * strip.clientWidth;
   if (strip.from !== from) strip.scrollTo({ left: at(day), behavior: 'instant' });
-  else if (shown !== day) strip.scrollTo({ left: at(day), behavior: glide() });
+  else if (shown !== day) slideTo(strip, at(day));
   strip.from = from;
   strip.querySelectorAll('[aria-pressed=true]').forEach(b => b.dataset.day !== day && b.setAttribute('aria-pressed', false));
   strip.querySelector(`[data-day="${day}"]`).setAttribute('aria-pressed', true);
   $('#now').classList.toggle('off', day === t);
 }
 const timeRange = (t, min) => { const [h, m] = t.split(':').map(Number), e = h * 60 + m + min; return `${h}:${String(m).padStart(2, '0')}–${Math.floor(e / 60) % 24}:${String(e % 60).padStart(2, '0')}`; };
-const doneBy = b => state.sessions.find(s => s.blockId === b.id);
+const doneBy = b => state.sessions.find(s => s.blockId === b.id && s.itemId === b.itemId);
 function block(b, live) {
   const i = item(b.itemId), done = doneBy(b);
   if (!i) return '';
@@ -209,14 +228,23 @@ function follow() {
   document.querySelectorAll('nav button').forEach(n => n.dataset.tab === tab ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current'));
 }
 // Pages out of sight can't be reached by keyboard or VoiceOver, but all stay awake during a swipe.
-const rest = () => { for (const t of TABS) page(t).inert = t !== tab; };
+let finger = false;
+const rest = () => { if (!finger) for (const t of TABS) page(t).inert = t !== tab; };
+const settled = () => { clearTimeout(settle); settle = setTimeout(rest, 120); };
+pages.addEventListener('touchstart', () => { finger = true; }, { passive: true });
+for (const end of ['touchend', 'touchcancel']) pages.addEventListener(end, e => { finger = e.touches.length > 0; settled(); }, { passive: true });
 pages.addEventListener('scroll', e => {
   if (e.target !== pages) return;
   for (const t of TABS) page(t).inert = false;
-  follow(); clearTimeout(settle); settle = setTimeout(rest, 120);
+  follow(); settled();
 }, { passive: true });
 const toTop = () => page(tab).scrollTo({ top: 0, behavior: glide() });
-const go = t => pages.scrollTo({ left: TABS.indexOf(t) * pages.clientWidth, behavior: glide() });
+function go(t) {
+  const line = $('#mark'), from = getComputedStyle(line).transform;
+  line.getAnimations().forEach(a => a.cancel());
+  slideTo(pages, TABS.indexOf(t) * pages.clientWidth); follow(); settled();
+  line.animate([{ transform: from }, { transform: line.style.transform }], { duration: 420, easing: ease });
+}
 addEventListener('resize', () => { const t = tab; pages.scrollTo({ left: TABS.indexOf(t) * pages.clientWidth, behavior: 'instant' }); measure(); });
 // Sliding a finger along the tab bar switches too.
 let sliding = null;
@@ -276,8 +304,10 @@ for (const end of ['touchend', 'touchcancel']) sheet.addEventListener(end, e => 
 const head = t => `<div class="row"><h2>${esc(t)}</h2><button type="button" class="text" data-act="close">Close</button></div>`;
 
 function logSheet(id, blockId = '') {
-  const i = item(id), b = blockId && plan(today()).slots.flatMap(s => s.blocks).find(x => x.id === blockId);
-  openSheet(`<form data-form="log" data-id="${esc(id)}" data-block="${esc(blockId)}">${head(i.name)}
+  const date = !blockId && tab === 'today' && day < today() ? day : today();
+  // Logged from the library or the item's own page, it still ticks off the same item in today's plan.
+  const i = item(id), b = date === today() ? blocks(plan(date)).find(x => blockId ? x.id === blockId : x.itemId === id && !doneBy(x)) : null;
+  openSheet(`<form data-form="log" data-id="${esc(id)}" data-block="${esc(b?.id || '')}" data-date="${date}">${head(i.name)}${date === today() ? '' : `<p class="soft">Saves to ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>`}
     <fieldset><legend>How did it go?</legend><div class="rate">${[1, 2, 3, 4].map(n => `<label><input type="radio" name="rating" value="${n}" required><span><i class="dot r${n}"></i>${P.RATINGS[n]}</span></label>`).join('')}</div></fieldset>
     <label for="minutes">Minutes</label><div class="step" style="margin-top:-10px"><button type="button" class="quiet" data-step="-5" aria-label="5 minutes less">−5</button><input id="minutes" name="minutes" type="number" inputmode="numeric" min="1" max="600" required value="${b?.minutes || 15}"><button type="button" class="quiet" data-step="5" aria-label="5 minutes more">+5</button></div>
     <label>Note (optional)<textarea id="note" name="note" rows="2" placeholder="Tempo, tricky bar, what to fix next"></textarea></label>
@@ -304,15 +334,16 @@ function itemForm(i) {
 }
 const addSheet = () => openSheet(`<div class="stack">${head(kind === 'song' ? 'Add a song' : 'Add a skill')}${itemForm({ type: kind, name: '', group: '', focus: '', links: [], learning: true })}</div>`);
 const pickSheet = () => openSheet(`<div class="stack">${head('What did you play?')}${['song', 'skill'].map(k => `<div><h3 style="margin-bottom:6px">${k === 'song' ? 'Songs' : 'Skills'}</h3>${state.items.filter(i => i.type === k).sort((a, b) => state.sessions.filter(s => s.itemId === b.id).length - state.sessions.filter(s => s.itemId === a.id).length).map(i => `<button class="item" data-log="${esc(i.id)}"><span>${esc(i.name)}</span><span>${esc(i.group)}</span></button>`).join('')}</div>`).join('')}</div>`);
+const version = new URL(import.meta.url).searchParams.get('v');
 function settingsSheet() {
   const c = state.settings, num = (n, t) => `<label>${t}<input id="${n}" name="${n}" type="number" inputmode="numeric" min="0" max="240" required value="${c[n]}"></label>`, time = (n, t) => `<label>${t}<input id="${n}" name="${n}" type="time" value="${esc(c[n])}"></label>`;
-  openSheet(`<form data-form="settings">${head('Practice times')}<div class="two">${time('morningStart', 'Weekday morning')}${num('morningMin', 'Minutes')}${time('eveningStart', 'Weekday evening')}${num('eveningMin', 'Minutes')}</div>${num('weekendMin', 'Weekend recap, minutes a day')}<p class="soft">Leave a time empty if it varies. Set minutes to 0 to skip a session.</p><button class="main">Save times</button></form>${connectForm()}`);
+  openSheet(`<form data-form="settings">${head('Practice times')}<div class="two">${time('morningStart', 'Weekday morning')}${num('morningMin', 'Minutes')}${time('eveningStart', 'Weekday evening')}${num('eveningMin', 'Minutes')}</div>${num('weekendMin', 'Weekend recap, minutes a day')}<p class="soft">Leave a time empty if it varies. Set minutes to 0 to skip a session. The shortest is 10.</p><button class="main">Save times</button></form>${connectForm()}<p class="about"><img src="logo-180.png" alt="" width="56" height="56"><span>Greeny practice${version ? `<br>Version ${version.slice(0, 4)}` : ''}</span></p>`);
 }
 
 function connectForm() {
   const intro = '<h2 style="margin:30px 0 8px">Save to GitHub</h2>';
   if (!canSync) return intro + '<p class="soft">This preview keeps practice in this browser only. Saving to your private repo works once the app is hosted on GitHub.</p>';
-  if (conn) return `${intro}<div class="stack"><p>Saving to ${esc(conn.repo)}. ${esc(status)}</p><div class="wrap"><button class="quiet" data-act="syncnow">Save now</button><button class="danger" data-act="disconnect">Remove the token from this phone</button></div></div>`;
+  if (conn) return `${intro}<div class="stack"><p>Saving to ${esc(conn.repo)}. ${esc(status)}</p><div class="wrap"><button class="quiet" data-act="syncnow">Save now</button><button class="quiet" data-act="copytoken">Copy the token</button><button class="danger" data-act="disconnect">Remove the token from this phone</button></div></div>`;
   const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
   return `${intro}<form data-form="connect"><p class="soft">Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>. Under repository access pick only the progress repo, and give it Contents: read and write. The token stays on this phone.</p>
     <label>Progress repo<input id="repo" name="repo" required pattern="[\\w.\\-]+/[\\w.\\-]+" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name/greeny-progress" value="${esc(owner && owner + '/greeny-progress')}"></label><label>Token<input id="token" name="token" type="password" required autocomplete="off"></label><p class="err" role="alert"></p><button class="main">Connect</button></form>`;
@@ -320,27 +351,45 @@ function connectForm() {
 
 // ---------- Actions ----------
 let toastTimer;
-function toast(text, undo) {
-  $('#toast').innerHTML = `<span>${esc(text)}</span>${undo ? '<button>Undo</button>' : ''}`;
-  if (undo) $('#toast button').onclick = () => { undo(); save(); draw(); $('#toast').className = ''; };
-  $('#toast').className = 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').className = '', 6000);
+function toast(text, act, label = 'Undo') {
+  $('#toast').innerHTML = `<span>${esc(text)}</span>${act ? `<button>${label}</button>` : ''}`;
+  if (act) $('#toast button').onclick = () => { hush(); act(); };
+  $('#toast').className = 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(hush, 6000);
 }
-const change = (text, undo) => { save(); draw(); toast(text, undo); };
+const hush = () => { clearTimeout(toastTimer); $('#toast').className = ''; };
+const change = (text, undo) => { save(); draw(); toast(text, undo && (() => { undo(); save(); draw(); })); };
 
+// Puts something you just started learning into today's plan, in the longest open place of its kind.
+function planIn(i) {
+  if (blocks(plan(today())).some(b => b.itemId === i.id)) return;
+  edit(p => {
+    const b = blocks(p).filter(b => !doneBy(b) && item(b.itemId)?.type === i.type).sort((a, b) => b.minutes - a.minutes)[0];
+    if (!b) return false;
+    b.itemId = i.id; b.why = P.reason(i, state, today()); delete b.focus;
+  });
+}
 const showDay = d => { day = d; drawToday(); };
 const acts = {
   close: closeSheet, now() { showDay(today()); }, add: addSheet, pick: pickSheet, settings: settingsSheet,
-  replan() { const old = state.plans[today()]; replan(); change('New plan made', () => state.plans[today()] = old); },
+  replan() {
+    const old = state.plans[today()], ids = p => blocks(p).map(b => b.itemId).sort().join();
+    replan(new Set(blocks(plan(today())).map(b => b.itemId)));
+    if (ids(state.plans[today()]) === ids(old)) { state.plans[today()] = old; return toast('Nothing else to suggest right now'); }
+    change('New plan made', () => state.plans[today()] = old);
+  },
+  theirs() { const old = state.plans[today()]; delete state.plans[today()]; change("Claude's plan is back", () => state.plans[today()] = old); },
   remove() {
     const id = sheet.querySelector('form').dataset.id, items = state.items, plans = structuredClone(state.plans);
+    // Only its own places in today's plan are filled again.
+    if (blocks(plan(today())).some(b => b.itemId === id && !doneBy(b)) && !edit(p => blocks(p).filter(b => b.itemId === id && !doneBy(b)).every(b => P.swapItem(state, p, b.id)))) replan(new Set([id]));
     state.items = items.filter(i => i.id !== id);
-    if (plan(today()).slots.some(s => s.blocks.some(b => b.itemId === id))) replan();
     closeSheet(); change('Deleted from your library', () => { state.items = items; state.plans = plans; });
   },
   syncnow() { closeSheet(); toast('Saving'); runSync(); },
   disconnect() { conn = null; status = ''; try { localStorage.removeItem(CONN); } catch {} closeSheet(); draw(); toast('Token removed from this phone'); },
-  sample() { sample = true; state = sampleState(); day = today(); draw(); toTop(); },
-  unsample() { sample = false; state = load(); before = structuredClone(state); draw(); toTop(); },
+  sample() { hush(); sample = true; state = sampleState(); day = today(); draw(); toTop(); },
+  copytoken() { navigator.clipboard.writeText(conn.token).then(() => toast('Token copied. Only paste it into Greeny.'), () => toast('Copying did not work')); },
+  unsample() { hush(); sample = false; state = load(); before = structuredClone(state); draw(); toTop(); },
 };
 
 document.addEventListener('click', e => {
@@ -354,8 +403,8 @@ document.addEventListener('click', e => {
   else if (d.group) groupSheet(d.group);
   else if (d.log) logSheet(d.log, d.block);
   else if (d.item) itemSheet(d.item);
-  else if (d.swap) { const p = plan(today()), old = structuredClone(p); if (P.swapItem(state, p, d.swap)) { p.mine = true; state.plans[today()] = p; change('Swapped', () => state.plans[today()] = old); } else toast('Nothing else to swap in'); }
-  else if (d.unlog) { const old = state.sessions; state.sessions = old.filter(s => s.id !== d.unlog); change('Session deleted', () => state.sessions = old); }
+  else if (d.swap) { const old = plan(today()); if (edit(p => P.swapItem(state, p, d.swap))) change('Swapped', () => state.plans[today()] = old); else toast('Nothing else to swap in'); }
+  else if (d.unlog) { const gone = state.sessions.find(s => s.id === d.unlog); state.sessions = state.sessions.filter(s => s !== gone); change('Session deleted', () => state.sessions = [...state.sessions, gone]); }
   else if (d.step) { const m = $('#minutes'); m.value = Math.min(600, Math.max(5, (+m.value || 0) + +d.step)); }
   else if (d.act) acts[d.act]();
 });
@@ -365,8 +414,7 @@ document.addEventListener('submit', async e => {
   if (!sheetUp) return; // a second tap while the sheet slides away
   const f = e.target, v = new FormData(f), txt = n => String(v.get(n) || '').trim();
   if (f.dataset.form === 'log') {
-    // A session logged while looking at an earlier day belongs to that day.
-    const s = { id: uid(), itemId: f.dataset.id, date: !f.dataset.block && tab === 'today' && day < today() ? day : today(), at: new Date().toISOString(), minutes: +v.get('minutes'), rating: +v.get('rating'), note: txt('note'), blockId: f.dataset.block };
+    const s = { id: uid(), itemId: f.dataset.id, date: f.dataset.date, at: new Date().toISOString(), minutes: +v.get('minutes'), rating: +v.get('rating'), note: txt('note'), blockId: f.dataset.block };
     state.sessions.push(s); closeSheet();
     change('Session saved', () => state.sessions = state.sessions.filter(x => x.id !== s.id));
   } else if (f.dataset.form === 'item') {
@@ -378,20 +426,31 @@ document.addEventListener('submit', async e => {
     const old = item(f.dataset.id), was = state.items, plans = structuredClone(state.plans);
     if (old) state.items = was.map(i => i === old ? { ...i, ...data } : i);
     else state.items = [...was, { id: `${f.dataset.type}-${uid()}`, type: f.dataset.type, ...data }];
-    // Something newly marked as learning should reach today's plan, unless practice has begun.
-    if (data.learning && !old?.learning && !plan(today()).slots.some(s => s.blocks.some(doneBy))) replan();
+    if (data.learning && !old?.learning) planIn(state.items.find(i => old ? i.id === old.id : !was.includes(i)));
     closeSheet(); change(old ? 'Changes saved' : `${data.name} added`, () => { state.items = was; state.plans = plans; });
   } else if (f.dataset.form === 'connect') {
     const next = { repo: txt('repo'), token: txt('token') }, button = f.querySelector('.main');
     button.disabled = true; button.textContent = 'Connecting';
-    try { await sync(next, () => state); conn = next; put(CONN, conn); closeSheet(); toast('Connected. Practice now saves to GitHub.'); runSync(); }
+    try { await sync(next, real); conn = next; put(CONN, conn); closeSheet(); toast('Connected. Practice now saves to GitHub.'); runSync(); }
     catch (err) { f.querySelector('.err').textContent = err.message; button.disabled = false; button.textContent = 'Connect'; }
   } else {
     const was = state.settings, plans = structuredClone(state.plans);
-    state.settings = { morningStart: txt('morningStart'), eveningStart: txt('eveningStart'), morningMin: +v.get('morningMin'), eveningMin: +v.get('eveningMin'), weekendMin: Math.max(10, +v.get('weekendMin')) };
-    if (!plan(today()).slots.some(s => s.blocks.some(doneBy))) replan();
+    state.settings = { morningStart: txt('morningStart'), eveningStart: txt('eveningStart'), morningMin: +v.get('morningMin'), eveningMin: +v.get('eveningMin'), weekendMin: +v.get('weekendMin') };
+    const now = state.settings, length = ['morningMin', 'eveningMin', 'weekendMin'];
+    if (length.some(k => now[k] !== was[k])) { if (!begun()) replan(); }
+    else if (now.morningStart !== was.morningStart || now.eveningStart !== was.eveningStart) edit(p => { for (const s of p.slots) if (s.id !== 'recap') s.start = now[s.id + 'Start'] ?? s.start; });
     closeSheet(); change('Practice times saved', () => { state.settings = was; state.plans = plans; });
   }
+});
+
+// "Learning now" on something you already have works at once, like a switch.
+sheet.addEventListener('change', e => {
+  const old = e.target.name === 'learning' && item(e.target.form.dataset.id);
+  if (!old) return;
+  const i = { ...old, learning: e.target.checked };
+  state.items = state.items.map(x => x === old ? i : x);
+  if (i.learning) planIn(i);
+  save();
 });
 
 // Coming back to the app: use a new version if one is ready, save, and move on to a new day if it was left open overnight.
@@ -400,8 +459,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (renewed && !sheetUp) return location.reload();
   worker?.update().catch(() => {}); runSync();
-  if (today() !== openDay) { if (day === openDay) day = today(); openDay = today(); if (!sheetUp) draw(); }
+  newDay();
 });
+function newDay() { if (today() !== openDay && !sheetUp) { if (day === openDay) day = today(); openDay = today(); draw(); } }
+setInterval(newDay, 60000);
 
 // Three weeks of invented sessions, made by following the plan and skipping some days.
 function sampleState() {
@@ -424,6 +485,13 @@ addEventListener('online', runSync);
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show the pressed state
 if (canSync && 'serviceWorker' in navigator) {
   const had = navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { renewed = !!had; });
-  navigator.serviceWorker.register('sw.js').then(r => { worker = r; }).catch(() => {});
+  // A new version just arrived. Nothing is lost by starting again if the app was only just opened.
+  let touched = false;
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => { touched = true; }, { once: true, capture: true });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had) return;
+    if (!touched) return location.reload();
+    renewed = true; toast('A new version is ready', () => location.reload(), 'Reload');
+  });
+  navigator.serviceWorker.register('sw.js').then(r => { worker = r; return r.update(); }).catch(() => {});
 }

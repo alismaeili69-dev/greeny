@@ -42,7 +42,8 @@ const read = async (conn, file) => { try { const f = await call(conn, `/contents
 // Pull, merge, push. Tries again if something else saved in between.
 export async function sync(conn, getState) {
   await call(conn, ''); // a clear error if the repo or token is wrong
-  const plans = (await read(conn, PLANS)).data;
+  // A plan file that can't be read must never stop your practice from being saved.
+  const plans = (await read(conn, PLANS).catch(() => ({}))).data;
   for (let n = 0; ; n++) {
     const remote = await read(conn, FILE), mine = getState();
     const merged = remote.data ? merge(mine, remote.data) : mine;

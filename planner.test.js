@@ -63,3 +63,19 @@ test('six weeks of following the plan brings in new items without neglecting sta
   assert.ok(open.size <= 8, `opened ${open.size} courses in six weeks`);
   assert.ok(Math.max(...stats.filter(s => s.count).map(s => s.since)) <= 14, 'nothing started goes unplayed for over two weeks');
 });
+test('a new plan suggests other items, and two learning songs share the day', () => {
+  const st = fresh(), a = p.planDay(st, '2026-12-28'), ids = d => d.slots.flatMap(s => s.blocks.map(b => b.itemId));
+  const b = p.planDay(st, '2026-12-28', new Set(ids(a)));
+  assert.equal(ids(b).filter(i => ids(a).includes(i)).length, 0);
+  const [x, y] = st.items.filter(i => i.type === 'song').slice(3); x.learning = y.learning = true;
+  assert.deepEqual(p.planDay(st, '2026-12-28').slots.map(s => s.blocks.find(b => typeOf(st, b) === 'song').itemId).sort(), [x.id, y.id].sort());
+});
+test('any practice time gives whole minutes that add up, and 0 skips the session', () => {
+  for (let m = 0; m <= 240; m++) for (const date of ['2026-12-28', '2027-01-02']) {
+    const st = fresh(); Object.assign(st.settings, { morningMin: m, eveningMin: m, weekendMin: m });
+    st.sessions = st.items.slice(0, 1 + m % 9).map((i, n) => ses(i.id, '2026-12-29', 1 + n % 4));
+    const d = p.planDay(st, date);
+    if (m < 10) assert.equal(d.slots.length, 0);
+    for (const s of d.slots) { assert.equal(s.blocks.reduce((n, b) => n + b.minutes, 0), m); assert.ok(s.blocks.every(b => b.minutes > 0 && Number.isInteger(b.minutes)), JSON.stringify(s)); }
+  }
+});

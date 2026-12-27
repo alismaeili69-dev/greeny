@@ -7,6 +7,7 @@ A guitar practice planner for the phone. Plain HTML, CSS and JavaScript, no buil
 - `art.js`: the drawings
 - `sync.js`: saves progress as JSON to a separate private repo through GitHub's API
 - `app.js`: the screens
+- `logo.svg`: the logo, a G that is also a guitar. The PNG files are made from it
 
 Before every release run `node tools/stamp.mjs`, which writes the new version into `index.html` and `sw.js`, so phones pick it up as a whole.
 
