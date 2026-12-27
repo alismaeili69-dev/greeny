@@ -59,13 +59,16 @@ const item = id => state.items.find(i => i.id === id);
 // Today's plan is kept once made, so logging a session doesn't reshuffle it.
 function plan(date) {
   const usable = p => p?.slots?.length && p.slots.every(s => s.blocks?.length && s.blocks.every(b => b.id && item(b.itemId) && b.minutes > 0));
-  if (usable(state.plans[date])) return state.plans[date];
-  const theirs = !sample && agent?.days?.[date];
+  const kept = state.plans[date], theirs = !sample && agent?.days?.[date];
+  // Claude's plan comes first, unless you changed today's plan yourself or already logged part of it.
+  const own = usable(kept) && (kept.mine || kept.slots.some(s => s.blocks.some(doneBy)));
+  if (own || (usable(kept) && !usable(theirs))) return kept;
   const p = usable(theirs) ? { ...structuredClone(theirs), date, byClaude: true } : P.planDay(state, date);
+  if (JSON.stringify(p) === JSON.stringify(kept)) return kept;
   if (date === today()) { state.plans[date] = p; save(); }
   return p;
 }
-const replan = () => { delete state.plans[today()]; };
+const replan = () => { state.plans[today()] = { ...P.planDay(state, today()), mine: true }; };
 
 // ---------- Screens ----------
 const linkUrl = u => { try { const x = new URL(/^https?:/i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; } catch { return ''; } };
@@ -226,7 +229,7 @@ document.addEventListener('click', e => {
   else if (d.group) groupSheet(d.group);
   else if (d.log) logSheet(d.log, d.block);
   else if (d.item) itemSheet(d.item);
-  else if (d.swap) { const p = plan(today()), old = structuredClone(p); if (P.swapItem(state, p, d.swap)) change('Swapped', () => state.plans[today()] = old); else toast('Nothing else to swap in'); }
+  else if (d.swap) { const p = plan(today()), old = structuredClone(p); if (P.swapItem(state, p, d.swap)) { p.mine = true; state.plans[today()] = p; change('Swapped', () => state.plans[today()] = old); } else toast('Nothing else to swap in'); }
   else if (d.unlog) { const old = state.sessions; state.sessions = old.filter(s => s.id !== d.unlog); change('Session deleted', () => state.sessions = old); }
   else if (d.step) { const m = $('#minutes'); m.value = Math.min(600, Math.max(5, (+m.value || 0) + +d.step)); }
   else if (d.act) acts[d.act]();

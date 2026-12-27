@@ -119,6 +119,7 @@ export function swapItem(state, plan, blockId) {
   if (!next) return false;
   block.tried = [...(block.tried || []), block.itemId];
   block.itemId = next.id;
+  delete block.focus; // it was about the item that was swapped out
   block.why = reason(next, state, plan.date);
   return true;
 }
