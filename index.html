@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Greeny practice</title>
+<meta name="claude:search" content="A guitar practice planner for a phone, drawn like a stack of seventies gig posters with a sunburst guitar on the front. It suggests what to play each day, logs sessions with a rating and note, and shows which courses, player studies and songs are falling behind or going well. Also: practice tracker, practice journal, music practice app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#21121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Greeny">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&family=Shrikhand&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="view"></main>
+<nav aria-label="Main">
+  <button data-tab="today">Today</button>
+  <button data-tab="library">Library</button>
+  <button data-tab="progress">Progress</button>
+</nav>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

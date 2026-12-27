@@ -1,2 +1,13 @@
-# greeny
-Guitar practice planner for the phone
+# Greeny
+
+A guitar practice planner for the phone. Plain HTML, CSS and JavaScript, no build step.
+
+- `data.js`: starting library (course, lesson and song names with links only)
+- `planner.js`: the rules that make a day's plan
+- `art.js`: the drawings
+- `sync.js`: saves progress as JSON to a separate private repo through GitHub's API
+- `app.js`: the screens
+
+Run the tests with `npm test`. To try it locally, run `python3 -m http.server` and open http://localhost:8000.
+
+Practice data and access tokens never belong in this repo. The app keeps its token on the phone.
