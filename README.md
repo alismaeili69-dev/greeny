@@ -8,6 +8,8 @@ A guitar practice planner for the phone. Plain HTML, CSS and JavaScript, no buil
 - `sync.js`: saves progress as JSON to a separate private repo through GitHub's API
 - `app.js`: the screens
 
+Before every release run `node tools/stamp.mjs`, which writes the new version into `index.html` and `sw.js`, so phones pick it up as a whole.
+
 Run the tests with `npm test`. To try it locally, run `python3 -m http.server` and open http://localhost:8000.
 
 Practice data and access tokens never belong in this repo. The app keeps its token on the phone.

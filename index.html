@@ -12,19 +12,13 @@
 <meta name="apple-mobile-web-app-title" content="Greeny">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=8be11adbe0">
+<!-- tools/stamp.mjs writes the version, so a phone never mixes files from two versions -->
+<script type="importmap">{"imports":{"./art.js":"./art.js?v=8be11adbe0","./data.js":"./data.js?v=8be11adbe0","./planner.js":"./planner.js?v=8be11adbe0","./sync.js":"./sync.js?v=8be11adbe0"}}</script>
 </head>
 <body>
-<header id="top"></header>
-<main id="view"></main>
-<nav aria-label="Main">
-  <button data-tab="today">Today</button>
-  <button data-tab="library">Library</button>
-  <button data-tab="progress">Progress</button>
-</nav>
-<dialog id="sheet"></dialog>
-<div id="toast" role="status"></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=8be11adbe0"></script>
 </body>
 </html>
