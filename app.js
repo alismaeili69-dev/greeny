@@ -58,7 +58,7 @@ const say = (el, text) => { if (el.textContent !== text) { el.textContent = text
 
 // ---------- Saved state ----------
 const KEY = 'greeny-v1';
-const blank = () => ({ items: seedItems(), sessions: [], settings: seedSettings(), plans: {} });
+const blank = () => ({ items: seedItems(), sessions: [], settings: seedSettings(), plans: {}, myPlans: {} });
 const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 // New lessons in data.js reach a saved library. Untouched old entries follow data.js, edited ones stay.
 function load() {
@@ -66,6 +66,8 @@ function load() {
   const touched = i => i.u || i.learning || i.focus || i.links.length || !/^(skill|song)-/.test(i.id) || st.sessions.some(s => s.itemId === i.id) || /^(skill|song)-m[a-z0-9]{12}$/.test(i.id);
   const kept = st.items.filter(i => touched(i)), have = new Set(kept.map(i => i.id));
   st.items = [...[...seeds.values()].filter(i => !gone[i.id]).map(i => have.has(i.id) ? kept.find(k => k.id === i.id) : i), ...kept.filter(i => !seeds.has(i.id))];
+  // Changes you made to a day's plan used to stay on one device.
+  for (const [d, p] of Object.entries(st.plans)) if (p.mine) st.myPlans[d] ??= { ...p, u: Date.now() };
   return st;
 }
 let state = load(), sample = false, storageOk = true, before = structuredClone(state);
@@ -104,25 +106,37 @@ function save() {
 }
 const item = id => state.items.find(i => i.id === id);
 
-// Today's plan is kept once made, so logging a session doesn't reshuffle it.
+// Every device shows the same plan for a day: the one you changed yourself (saved with your log), else Claude's, else
+// one made here from the practice before that day. `plans` only remembers what was shown, for looking back.
 function plan(date) {
   const usable = p => p?.slots?.length && p.slots.every(s => (!s.start || /^\d\d?:\d\d$/.test(s.start)) && s.blocks?.length && s.blocks.every(b => b.id && item(b.itemId) && b.minutes > 0));
-  if (date < today() && state.plans[date]) return state.plans[date];
-  const kept = state.plans[date], theirs = !sample && agent?.days?.[date];
-  // Claude's plan comes first, unless you changed today's plan yourself or already logged part of it.
-  const own = usable(kept) && (kept.mine || kept.slots.some(s => s.blocks.some(doneBy)));
-  if (own || (usable(kept) && !usable(theirs))) return kept;
-  const p = usable(theirs) ? { ...structuredClone(theirs), date, byClaude: true } : P.planDay(state, date);
+  const own = state.myPlans[date], kept = state.plans[date], theirs = !sample && agent?.days?.[date];
+  if (date < today() && (own?.slots || kept)) return own?.slots ? own : kept;
+  if (usable(own)) return { ...own, date, mine: true };
+  const past = state.sessions.filter(s => s.date < date), basis = past.length;
+  if (!usable(theirs) && usable(kept) && (kept.byClaude || kept.basis === basis)) return kept;
+  const p = usable(theirs) ? { ...structuredClone(theirs), date, byClaude: true } : { ...P.planDay({ ...state, sessions: past }, date), basis };
   if (JSON.stringify(p) === JSON.stringify(kept)) return kept;
   if (date === today()) { state.plans[date] = p; save(); }
   return p;
 }
 const blocks = p => p.slots.flatMap(s => s.blocks);
-const begun = () => blocks(plan(today())).some(doneBy);
+// Which parts of a plan are done: block id to session. What counts is that you played it that day, whichever device
+// or button it was logged with. The same item planned twice needs two sessions.
+function ticks(date) {
+  const left = state.sessions.filter(s => s.date === date), done = new Map(), all = blocks(plan(date));
+  for (const fits of [(s, b) => s.blockId === b.id, () => true]) for (const b of all) {
+    const n = done.has(b.id) ? -1 : left.findIndex(s => s.itemId === b.itemId && fits(s, b));
+    if (n >= 0) done.set(b.id, left.splice(n, 1)[0]);
+  }
+  return done;
+}
+const begun = () => ticks(today()).size > 0;
+const setPlan = p => { state.myPlans = { ...state.myPlans, [today()]: { ...(p || { slots: null }), u: state.myPlans[today()]?.u } }; };
 // A fresh set of suggestions, leaving out what the current plan holds where there is a choice.
-const replan = avoid => { state.plans[today()] = { ...P.planDay(state, today(), avoid), mine: true }; };
+const replan = avoid => setPlan(P.planDay(state, today(), avoid));
 // Changes part of today's plan and keeps the rest, also when Claude wrote it.
-function edit(fn) { const p = structuredClone(plan(today())); if (fn(p) === false) return false; p.mine = true; state.plans[today()] = p; return true; }
+function edit(fn) { const p = structuredClone(plan(today())); if (fn(p) === false) return false; setPlan(p); return true; }
 
 // ---------- Screens ----------
 const linkUrl = u => { try { const x = new URL(/^https?:/i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; } catch { return ''; } };
@@ -146,11 +160,11 @@ function drawToday() {
   say($('#date'), fmt(day, { day: 'numeric', month: 'long' }));
   if (say($('#weekday'), fmt(day, { weekday: 'long' })) && dir) move($('#weekday'), [{ opacity: 0, transform: `translateX(${dir * 32}px)` }, { opacity: 1, transform: 'none' }]);
   drawDays();
-  const logged = state.sessions.filter(s => s.date === day).sort((a, b) => (a.at || '') < (b.at || '') ? -1 : 1), showPlan = !past || state.plans[day];
+  const logged = state.sessions.filter(s => s.date === day).sort((a, b) => (a.at || '') < (b.at || '') ? -1 : 1), showPlan = !past || state.plans[day] || state.myPlans[day]?.slots, done = ticks(day);
   const intro = p.byClaude && p.note && showPlan ? `<b>From Claude:</b> ${esc(p.note)}` : P.isWeekend(day) && showPlan ? p.recap ? 'Play through what you worked on this week, shakiest first. Do it whenever suits you.' : day > today() ? 'This becomes a recap of your week once you have logged some sessions. No fixed time.' : 'No weekday sessions logged this week, so there is nothing to recap. Here is a short practice instead, at any time.' : day > today() ? 'A look ahead. The plan can change with what you log before then.' : '';
   paint(body('today'), sampleNote() +
     (storageOk ? '' : '<div class="pad"><p class="note">This browser is not saving your changes. They will be lost when you close the page.</p></div>') + (intro ? `<div class="pad" data-k="intro"><p class="note">${intro}</p></div>` : '') +
-    (showPlan ? p.slots.map(s => `<section><div class="slot" data-k="${esc(s.id)}"><h2>${esc(s.title)}</h2><span>${s.start ? timeRange(s.start, s.minutes) : s.minutes + ' min'}</span></div>${s.blocks.map(b => block(b, isToday)).join('')}</section>`).join('') : '') +
+    (showPlan ? p.slots.map(s => `<section><div class="slot" data-k="${esc(s.id)}"><h2>${esc(s.title)}</h2><span>${s.start ? timeRange(s.start, s.minutes) : s.minutes + ' min'}</span></div>${s.blocks.map(b => block(b, isToday, done.get(b.id))).join('')}</section>`).join('') : '') +
     (isToday && !p.slots.length ? '<div class="pad"><p>No practice time is set for today. You can change this in Settings.</p></div>' : '') +
     `<div class="pad">${logged.length ? `<h2 data-k="logged">Logged, ${logged.reduce((n, s) => n + s.minutes, 0)} min</h2><ul class="list">${logged.map(session).join('')}</ul>` : past ? '<p class="soft">Nothing logged on this day.</p>' : ''}</div>` +
     (day <= today() ? `<div class="pad wrap" data-k="more"><button class="quiet" data-act="pick">Log something else</button>${isToday && p.slots.length && !begun() ? `<button class="quiet" data-act="replan">Make a new plan</button>${p.mine && !sample && agent?.days?.[day] ? '<button class="quiet" data-act="theirs">Back to Claude\'s plan</button>' : ''}` : ''}</div>` : ''), dir);
@@ -173,9 +187,8 @@ function drawDays() {
   $('#now').classList.toggle('off', day === t);
 }
 const timeRange = (t, min) => { const [h, m] = t.split(':').map(Number), e = h * 60 + m + min; return `${h}:${String(m).padStart(2, '0')}–${Math.floor(e / 60) % 24}:${String(e % 60).padStart(2, '0')}`; };
-const doneBy = b => state.sessions.find(s => s.blockId === b.id && s.itemId === b.itemId);
-function block(b, live) {
-  const i = item(b.itemId), done = doneBy(b);
+function block(b, live, done) {
+  const i = item(b.itemId);
   if (!i) return '';
   return `<article class="strip ${done ? 'done' : ''}" data-k="${esc(b.id)}"><div class="art">${picture(art(i))}</div>
     <div><p class="top"><span>${esc(i.group)}</span><span>${b.minutes} min</span></p><button class="name" data-item="${esc(i.id)}"><h3>${esc(i.name)}</h3></button>${done ? '' : `<p class="soft">${esc(b.focus || i.focus || b.why)}</p>`}
@@ -308,7 +321,7 @@ const head = t => `<div class="row"><h2>${esc(t)}</h2><button type="button" clas
 function logSheet(id, blockId = '') {
   const date = !blockId && tab === 'today' && day < today() ? day : today();
   // Logged from the library or the item's own page, it still ticks off the same item in today's plan.
-  const i = item(id), b = date === today() ? blocks(plan(date)).find(x => blockId ? x.id === blockId : x.itemId === id && !doneBy(x)) : null;
+  const i = item(id), done = ticks(date), b = date === today() ? blocks(plan(date)).find(x => blockId ? x.id === blockId : x.itemId === id && !done.has(x.id)) : null;
   openSheet(`<form data-form="log" data-id="${esc(id)}" data-block="${esc(b?.id || '')}" data-date="${date}">${head(i.name)}${date === today() ? '' : `<p class="soft">Saves to ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>`}
     <fieldset><legend>How did it go?</legend><div class="rate">${[1, 2, 3, 4].map(n => `<label><input type="radio" name="rating" value="${n}" required><span><i class="dot r${n}"></i>${P.RATINGS[n]}</span></label>`).join('')}</div></fieldset>
     <label for="minutes">Minutes</label><div class="step" style="margin-top:-10px"><button type="button" class="quiet" data-step="-5" aria-label="5 minutes less">−5</button><input id="minutes" name="minutes" type="number" inputmode="numeric" min="1" max="600" required value="${b?.minutes || 15}"><button type="button" class="quiet" data-step="5" aria-label="5 minutes more">+5</button></div>
@@ -346,9 +359,9 @@ function settingsSheet() {
 function connectForm() {
   const intro = '<h2 style="margin:30px 0 8px">Save to GitHub</h2>';
   if (!canSync) return intro + '<p class="soft">This preview keeps practice in this browser only. Saving to your private repo works once the app is hosted on GitHub.</p>';
-  if (conn) return `${intro}<div class="stack"><p>Saving to ${esc(conn.repo)}. ${esc(status)}</p><div class="wrap"><button class="quiet" data-act="syncnow">Save now</button><button class="quiet" data-act="copytoken">Copy the token</button><button class="danger" data-act="disconnect">Remove the token from this phone</button></div></div>`;
+  if (conn) return `${intro}<div class="stack"><p>Saving to ${esc(conn.repo)}. ${esc(status)}</p><div class="wrap"><button class="quiet" data-act="syncnow">Save now</button><button class="quiet" data-act="copytoken">Copy the token</button><button class="danger" data-act="disconnect">Remove the token from this device</button></div></div>`;
   const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
-  return `${intro}<form data-form="connect"><p class="soft">Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>. Under repository access pick only the progress repo, and give it Contents: read and write. The token stays on this phone.</p>
+  return `${intro}<form data-form="connect"><p class="soft">Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>. Under repository access pick only the progress repo, and give it Contents: read and write. The token stays on this device.</p>
     <label>Progress repo<input id="repo" name="repo" required pattern="[\\w.\\-]+/[\\w.\\-]+" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name/greeny-progress" value="${esc(owner && owner + '/greeny-progress')}"></label><label>Token<input id="token" name="token" type="password" required autocomplete="off"></label><p class="err" role="alert"></p><button class="main">Connect</button></form>`;
 }
 
@@ -365,8 +378,9 @@ const change = (text, undo) => { save(); draw(); toast(text, undo && (() => { un
 // Puts something you just started learning into today's plan, in the longest open place of its kind.
 function planIn(i) {
   if (blocks(plan(today())).some(b => b.itemId === i.id)) return;
+  const done = ticks(today());
   edit(p => {
-    const b = blocks(p).filter(b => !doneBy(b) && item(b.itemId)?.type === i.type).sort((a, b) => b.minutes - a.minutes)[0];
+    const b = blocks(p).filter(b => !done.has(b.id) && item(b.itemId)?.type === i.type).sort((a, b) => b.minutes - a.minutes)[0];
     if (!b) return false;
     b.itemId = i.id; b.why = P.reason(i, state, today()); delete b.focus;
   });
@@ -375,21 +389,22 @@ const showDay = d => { day = d; drawToday(); };
 const acts = {
   close: closeSheet, now() { showDay(today()); }, add: addSheet, pick: pickSheet, settings: settingsSheet,
   replan() {
-    const old = state.plans[today()], ids = p => blocks(p).map(b => b.itemId).sort().join();
-    replan(new Set(blocks(plan(today())).map(b => b.itemId)));
-    if (ids(state.plans[today()]) === ids(old)) { state.plans[today()] = old; return toast('Nothing else to suggest right now'); }
-    change('New plan made', () => state.plans[today()] = old);
+    const old = state.myPlans, ids = () => blocks(plan(today())).map(b => b.itemId), was = ids();
+    replan(new Set(was));
+    if (ids().sort().join() === was.sort().join()) { state.myPlans = old; return toast('Nothing else to suggest right now'); }
+    change('New plan made', () => state.myPlans = old);
   },
-  theirs() { const old = state.plans[today()]; delete state.plans[today()]; change("Claude's plan is back", () => state.plans[today()] = old); },
+  theirs() { const old = state.myPlans; setPlan(null); change("Claude's plan is back", () => state.myPlans = old); },
   remove() {
-    const id = sheet.querySelector('form').dataset.id, items = state.items, plans = structuredClone(state.plans);
+    const id = sheet.querySelector('form').dataset.id, items = state.items, plans = state.myPlans;
     // Only its own places in today's plan are filled again.
-    if (blocks(plan(today())).some(b => b.itemId === id && !doneBy(b)) && !edit(p => blocks(p).filter(b => b.itemId === id && !doneBy(b)).every(b => P.swapItem(state, p, b.id)))) replan(new Set([id]));
+    const done = ticks(today()), open = p => blocks(p).filter(b => b.itemId === id && !done.has(b.id));
+    if (open(plan(today())).length && !edit(p => open(p).every(b => P.swapItem(state, p, b.id)))) replan(new Set([id]));
     state.items = items.filter(i => i.id !== id);
-    closeSheet(); change('Deleted from your library', () => { state.items = items; state.plans = plans; });
+    closeSheet(); change('Deleted from your library', () => { state.items = items; state.myPlans = plans; });
   },
   syncnow() { closeSheet(); toast('Saving'); runSync(); },
-  disconnect() { conn = null; status = ''; try { localStorage.removeItem(CONN); } catch {} closeSheet(); draw(); toast('Token removed from this phone'); },
+  disconnect() { conn = null; status = ''; try { localStorage.removeItem(CONN); } catch {} closeSheet(); draw(); toast('Token removed from this device'); },
   sample() { hush(); sample = true; state = sampleState(); day = today(); draw(); toTop(); },
   copytoken() { navigator.clipboard.writeText(conn.token).then(() => toast('Token copied. Only paste it into Greeny.'), () => toast('Copying did not work')); },
   unsample() { hush(); sample = false; state = load(); before = structuredClone(state); draw(); toTop(); },
@@ -406,7 +421,7 @@ document.addEventListener('click', e => {
   else if (d.group) groupSheet(d.group);
   else if (d.log) logSheet(d.log, d.block);
   else if (d.item) itemSheet(d.item);
-  else if (d.swap) { const old = plan(today()); if (edit(p => P.swapItem(state, p, d.swap))) change('Swapped', () => state.plans[today()] = old); else toast('Nothing else to swap in'); }
+  else if (d.swap) { const old = state.myPlans; if (edit(p => P.swapItem(state, p, d.swap))) change('Swapped', () => state.myPlans = old); else toast('Nothing else to swap in'); }
   else if (d.unlog) { const gone = state.sessions.find(s => s.id === d.unlog); state.sessions = state.sessions.filter(s => s !== gone); change('Session deleted', () => state.sessions = [...state.sessions, gone]); }
   else if (d.step) { const m = $('#minutes'); m.value = Math.min(600, Math.max(5, (+m.value || 0) + +d.step)); }
   else if (d.act) acts[d.act]();
@@ -426,23 +441,23 @@ document.addEventListener('submit', async e => {
     if (bad) { f.querySelector('.err').textContent = `"${bad.raw}" is not a web address. Paste the full link.`; return; }
     if (!txt('name') || !txt('group')) { f.querySelector('.err').textContent = 'Fill in both the name and the ' + (f.dataset.type === 'song' ? 'artist.' : 'group.'); return; }
     const data = { name: txt('name'), group: txt('group'), focus: txt('focus'), learning: v.has('learning'), links: found.map(l => ({ name: l.name, url: linkUrl(l.raw) })) };
-    const old = item(f.dataset.id), was = state.items, plans = structuredClone(state.plans);
+    const old = item(f.dataset.id), was = state.items, plans = state.myPlans;
     if (old) state.items = was.map(i => i === old ? { ...i, ...data } : i);
     else state.items = [...was, { id: `${f.dataset.type}-${uid()}`, type: f.dataset.type, ...data }];
     if (data.learning && !old?.learning) planIn(state.items.find(i => old ? i.id === old.id : !was.includes(i)));
-    closeSheet(); change(old ? 'Changes saved' : `${data.name} added`, () => { state.items = was; state.plans = plans; });
+    closeSheet(); change(old ? 'Changes saved' : `${data.name} added`, () => { state.items = was; state.myPlans = plans; });
   } else if (f.dataset.form === 'connect') {
     const next = { repo: txt('repo'), token: txt('token') }, button = f.querySelector('.main');
     button.disabled = true; button.textContent = 'Connecting';
     try { await sync(next, real); conn = next; put(CONN, conn); closeSheet(); toast('Connected. Practice now saves to GitHub.'); runSync(); }
     catch (err) { f.querySelector('.err').textContent = err.message; button.disabled = false; button.textContent = 'Connect'; }
   } else {
-    const was = state.settings, plans = structuredClone(state.plans);
+    const was = state.settings, plans = state.myPlans;
     state.settings = { morningStart: txt('morningStart'), eveningStart: txt('eveningStart'), morningMin: +v.get('morningMin'), eveningMin: +v.get('eveningMin'), weekendMin: +v.get('weekendMin') };
     const now = state.settings, length = ['morningMin', 'eveningMin', 'weekendMin'];
     if (length.some(k => now[k] !== was[k])) { if (!begun()) replan(); }
     else if (now.morningStart !== was.morningStart || now.eveningStart !== was.eveningStart) edit(p => { for (const s of p.slots) if (s.id !== 'recap') s.start = now[s.id + 'Start'] ?? s.start; });
-    closeSheet(); change('Practice times saved', () => { state.settings = was; state.plans = plans; });
+    closeSheet(); change('Practice times saved', () => { state.settings = was; state.myPlans = plans; });
   }
 });
 
@@ -466,6 +481,8 @@ document.addEventListener('visibilitychange', () => {
 });
 function newDay() { if (today() !== openDay && !sheetUp) { if (day === openDay) day = today(); openDay = today(); draw(); } }
 setInterval(newDay, 60000);
+// Left open next to another device, it picks up what was logged there.
+setInterval(() => { if (!document.hidden) runSync(); }, 120000);
 
 // Three weeks of invented sessions, made by following the plan and skipping some days.
 function sampleState() {

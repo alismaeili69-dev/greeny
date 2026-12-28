@@ -53,3 +53,17 @@ test('a broken plan file does not stop practice from being saved', async () => {
   const { plans } = await sync(conn, () => with_({}, [{ id: '1', u: 1 }]));
   assert.ok(files['data/state.json'] && !plans);
 });
+test('a changed plan reaches the other device, the newest change wins, and undoing it does too', () => {
+  const day = '2026-12-28', plan = n => ({ slots: [{ id: 'morning', n }] });
+  const a = stamp(with_({}, []), { ...with_({}, []), myPlans: { [day]: plan(1) } }, 100);
+  let b = merge(with_({}, []), a); assert.equal(b.myPlans[day].slots[0].n, 1);
+  const b2 = stamp(structuredClone(b), { ...b, myPlans: { [day]: { ...plan(2), u: 100 } } }, 200);
+  assert.equal(merge(a, b2).myPlans[day].slots[0].n, 2); assert.equal(merge(b2, a).myPlans[day].slots[0].n, 2);
+  const undone = stamp(structuredClone(b2), { ...b2, myPlans: {} }, 300);
+  assert.equal(merge(b2, undone).myPlans[day].slots, null);
+});
+test('a log without changed plans is not saved again for nothing', async () => {
+  const st = { ...with_({}, [{ id: '1', u: 1 }]), myPlans: {} }, { items, sessions, settings, gone } = st;
+  const files = { 'data/state.json': { sha: 's', content: btoa(JSON.stringify({ items, sessions, settings, gone })) } }; globalThis.fetch = fake(files);
+  await sync(conn, () => st); assert.equal(files['data/state.json'].sha, 's');
+});

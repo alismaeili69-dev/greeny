@@ -12,6 +12,11 @@ export function stamp(before, state, now = Date.now()) {
     state[part] = state[part].map(r => old.has(r.id) && same(old.get(r.id), r) ? r : { ...r, u: Math.max(now, (old.get(r.id)?.u || 0) + 1, (state.gone[r.id] || 0) + 1) });
     for (const [id, r] of old) if (!ids.has(id)) state.gone[id] = Math.max(now, (r.u || 0) + 1);
   }
+  // Days whose plan you changed. One you undid stays behind as empty, so other devices undo it too.
+  const was = before.myPlans || {}, days = { ...state.myPlans };
+  for (const d in was) days[d] ||= { slots: null };
+  for (const d in days) if (!was[d] || !same(was[d], days[d])) days[d] = { ...days[d], u: Math.max(now, (was[d]?.u || 0) + 1) };
+  state.myPlans = days;
   if (!same(before.settings, state.settings)) state.settings = { ...state.settings, u: now };
   return state;
 }
@@ -19,6 +24,9 @@ export function merge(a, b) {
   const gone = { ...a.gone };
   for (const [id, t] of Object.entries(b.gone || {})) gone[id] = Math.max(t, gone[id] || 0);
   const out = { ...a, gone, settings: (b.settings?.u || 0) > (a.settings?.u || 0) ? b.settings : a.settings };
+  const days = { ...a.myPlans };
+  for (const [d, p] of Object.entries(b.myPlans || {})) if (!days[d] || (p.u || 0) > (days[d].u || 0)) days[d] = p;
+  out.myPlans = Object.fromEntries(Object.entries(days).sort(([x], [y]) => x < y ? -1 : 1).slice(-14));
   for (const part of PARTS) {
     const all = new Map(a[part].map(r => [r.id, r]));
     for (const r of b[part] || []) if (!all.has(r.id) || (r.u || 0) > (all.get(r.id).u || 0)) all.set(r.id, r);
@@ -33,7 +41,7 @@ const WHY = { 401: 'GitHub did not accept the token. It may have expired.', 403:
 async function call(conn, path, init = {}) {
   let r;
   try { r = await fetch(API + conn.repo + path, { ...init, cache: 'no-store', headers: { Authorization: `Bearer ${conn.token}`, Accept: 'application/vnd.github+json' } }); }
-  catch { throw Object.assign(new Error('No connection. Your practice is safe on this phone and will be saved later.'), { offline: true }); }
+  catch { throw Object.assign(new Error('No connection. Your practice is safe on this device and will be saved later.'), { offline: true }); }
   if (!r.ok) throw Object.assign(new Error(WHY[r.status] || `GitHub answered with error ${r.status}.`), { status: r.status });
   return r.json();
 }
@@ -47,9 +55,9 @@ export async function sync(conn, getState) {
   for (let n = 0; ; n++) {
     const remote = await read(conn, FILE), mine = getState();
     const merged = remote.data ? merge(mine, remote.data) : mine;
-    const body = { items: merged.items, sessions: merged.sessions, settings: merged.settings, gone: merged.gone || {} };
-    const order = o => JSON.stringify(PARTS.map(p => [...o[p]].sort((x, y) => x.id < y.id ? -1 : 1)).concat([o.settings, o.gone]));
-    if (remote.data && order(body) === order({ gone: {}, ...remote.data })) return { merged, plans };
+    const body = { items: merged.items, sessions: merged.sessions, settings: merged.settings, gone: merged.gone || {}, myPlans: merged.myPlans || {} };
+    const order = o => JSON.stringify(PARTS.map(p => [...o[p]].sort((x, y) => x.id < y.id ? -1 : 1)).concat([o.settings, o.gone, Object.entries(o.myPlans).sort()]));
+    if (remote.data && order(body) === order({ gone: {}, myPlans: {}, ...remote.data })) return { merged, plans };
     try { await call(conn, `/contents/${FILE}`, { method: 'PUT', body: JSON.stringify({ message: 'Save practice', content: encode(body), sha: remote.sha }) }); return { merged, plans }; }
     catch (e) { if (![409, 422].includes(e.status) || n > 2) throw e; }
   }
