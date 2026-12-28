@@ -1,4 +1,4 @@
-import { seedItems, seedSettings, isPlayer, courseUrl } from './data.js';
+import { seedItems, seedSettings, isPlayer, courseUrl, videosFor } from './data.js';
 import * as P from './planner.js';
 import { artFor, picture, poster, spotStyle } from './art.js';
 import { stamp, merge, sync } from './sync.js';
@@ -128,7 +128,9 @@ function edit(fn) { const p = structuredClone(plan(today())); if (fn(p) === fals
 const linkUrl = u => { try { const x = new URL(/^https?:/i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; } catch { return ''; } };
 const linkName = u => /(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(u).hostname) ? 'YouTube video' : new URL(u).hostname.replace(/^www\./, '');
 const anchors = list => list.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name || linkName(l.url))}</a>`).join('');
-const ownLinks = i => anchors(i.links);
+// On a plan card: your own links, and the academy's video, or a button to the list when there are more.
+const ownLinks = i => { const v = videosFor(i); return anchors(i.links) + (v.length > 1 ? `<button class="quiet" data-item="${esc(i.id)}">${v.length} videos</button>` : anchors(v.map(x => ({ name: 'Video', url: x.url })))); };
+const videoList = i => videosFor(i).length ? `<div><h3>Videos from Your Guitar Academy</h3>${videosFor(i).map(v => `<a class="item" href="${esc(v.url)}" target="_blank" rel="noopener"><span>${esc(v.name)}</span><span>${v.min ? v.min + ' min' : 'Short clip'}</span></a>`).join('')}</div>` : '';
 const links = i => anchors([...i.links, ...(courseUrl(i) ? [{ name: 'Course page', url: courseUrl(i) }] : [])]);
 const cells = own => `<div class="cells" role="img" aria-label="Ratings, oldest first: ${own.map(s => P.RATINGS[s.rating]).join(', ')}">${own.map(s => `<i class="dot r${s.rating}"></i>`).join('')}</div>`;
 const key = () => `<p class="key">${[1, 2, 3, 4].map(n => `<span><i class="dot r${n}"></i>${P.RATINGS[n]}</span>`).join('')}</p>`;
@@ -318,6 +320,7 @@ function itemSheet(id) {
   const i = item(id), s = P.itemStats(i, state.sessions, today()), notes = s.own.filter(x => x.note).slice(-3).reverse();
   openSheet(`<div class="stack"><div class="cover">${picture(art(i))}<button class="pill" data-act="close">Close</button></div><h2 style="font-size:32px">${esc(i.name)}</h2><p class="soft" style="margin-top:-12px">${esc(i.group)}. ${s.count ? `${plural(s.count, 'session')}, ${s.minutes} min` : 'Not started yet'}</p>
     ${s.count ? cells(s.own) : ''}<div class="wrap"><button class="main" data-log="${esc(id)}">Log practice</button>${links(i)}</div>
+    ${videoList(i)}
     ${notes.length ? `<div><h3>Recent notes</h3>${notes.map(n => `<p>${fmt(n.date, { day: 'numeric', month: 'short' })}: ${esc(n.note)}</p>`).join('')}</div>` : ''}
     ${itemForm(i)}</div>`);
 }

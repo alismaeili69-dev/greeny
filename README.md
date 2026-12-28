@@ -2,7 +2,7 @@
 
 A guitar practice planner for the phone. Plain HTML, CSS and JavaScript, no build step.
 
-- `data.js`: starting library (course, lesson and song names with links only)
+- `data.js`: starting library (course, lesson and song names with links only) and the academy's own YouTube videos for them
 - `planner.js`: the rules that make a day's plan
 - `art.js`: the drawings
 - `sync.js`: saves progress as JSON to a separate private repo through GitHub's API

@@ -1,6 +1,6 @@
 // Opens the app straight from the phone, with or without a connection. A new version is fetched in full
 // in the background, and the app starts again with it if it was only just opened. Run tools/stamp.mjs before every release.
-const V = 'cdceeeca61', CACHE = 'greeny-' + V, FONTS = 'greeny-fonts';
+const V = 'fe90156380', CACHE = 'greeny-' + V, FONTS = 'greeny-fonts';
 const FILES = ['style.css', 'app.js', 'planner.js', 'data.js', 'art.js', 'sync.js'].map(f => `${f}?v=${V}`).concat('manifest.webmanifest', 'logo-180.png');
 addEventListener('install', e => e.waitUntil((async () => {
   const cache = await caches.open(CACHE), page = await fetch('./', { cache: 'reload' });

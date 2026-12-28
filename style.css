@@ -48,6 +48,7 @@ header{padding:calc(14px + env(safe-area-inset-top,0px)) var(--gut) 0}
 .sleeve{padding:0;text-align:start;display:block;align-self:start}.sleeve .art{display:block;aspect-ratio:1;padding:6px}.sleeve b{display:block;font-weight:400;font-size:19px;line-height:1.2;margin-top:8px}.sleeve span:last-child{font-size:15px;color:var(--soft)}
 .cover{height:190px;position:relative}.cover .pill{position:absolute;top:-8px;right:0}
 .item{display:flex;width:100%;gap:14px;align-items:center;justify-content:space-between;text-align:start;padding:13px 0;border-bottom:1px solid var(--line)}
+a.item{text-decoration:none}a.item span:first-child{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 .item span:last-child{font-size:15px;color:var(--soft);text-align:end;flex:none;max-width:46%}.item .learn{color:var(--ink)!important}
 .seg{display:flex;gap:28px;font-size:20px;margin-top:16px}.seg button{color:var(--soft);position:relative}
 
