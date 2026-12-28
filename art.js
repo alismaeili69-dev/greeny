@@ -46,14 +46,11 @@ export const artFor = (...names) => { for (const n of names) for (const [re, k] 
 export const picture = draw => `<svg class="line" viewBox="0 0 200 200" aria-hidden="true">${draw()}</svg>`;
 export const allArt = () => [...Object.values(ART), record(3)];
 
-// The guitar on the front page. The spot is low in the morning, high at night, wide at the weekend.
-const SPOT = { dawn: [2, 122, 284, 80], night: [3, 262, 122, 64], day: [1, 212, 222, 106] };
-// One circle that glides and changes color when the scene does.
-export const spotStyle = scene => { const [c, x, y, r] = SPOT[scene]; return `transform:translate(${x}px,${y}px) scale(${r});fill:var(--c${c})`; };
-export function poster(scene) {
-  const body = 'M-24-112V-172C-62-196-114-190-126-140C-135-100-104-78-106-45C-108-8-168 10-168 88C-168 168-92 202 0 202C92 202 168 168 168 88C168 10 108-5 104-45C101-75 130-95 124-127C119-152 86-148 72-130C58-110 44-100 24-104';
-  return `<svg class="line" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><circle class="spot" r="1" stroke="none" style="${spotStyle(scene)}"/>
-    <g transform="translate(146 263) rotate(38) scale(.6)" stroke-width="3">${L(body)}${L('M-24-112V-420M24-104V-420')}${range(11, i => L(`M-24 ${-128 - i * (17 + i * 1.4)}H24`, 'stroke-width="1.6"'))}
-    ${L('M-24-420C-34-430-36-440-34-452L-40-520C-20-512-10-526 0-518C10-526 20-512 40-520L34-452C36-440 34-430 24-420Z')}${[-446, -470, -494].map(h => O(-46, h, 6) + O(46, h, 6)).join('')}
-    ${L('M-42-74H42V-42H-42ZM-42 40H42V72H-42ZM-46 98H46M-50 128H50', 'stroke-linejoin="round"')}${range(6, i => L(`M${-15 + i * 6}-440L${-20 + i * 8} 128`, 'stroke-width="1"'))}${[[102, 56], [126, 96], [88, 112], [108, 150]].map(([a, b]) => O(a, b, 9)).join('')}</g></svg>`;
-}
+// Small icons for the buttons: a guitar pick, a record, a rising line, and arrows.
+const ICONS = {
+  today: L('M14 4C19 4 23.4 5.3 24.4 7.8C25.8 11.6 18.6 24.5 14 24.5C9.4 24.5 2.2 11.6 3.6 7.8C4.6 5.3 9 4 14 4Z'),
+  library: O(14, 14, 10.8) + O(14, 14, 3.4) + L('M7.2 14A6.8 6.8 0 0 1 14 7.2'),
+  progress: L('M3.5 23.5C9.5 23.5 8.5 14.5 13.5 14.5S17.5 6.5 22.5 6.5') + O(23.5, 6.5, 2.6, ink),
+  back: L('M25 14H4M11 7L4 14L11 21'), next: L('M3 14H24M17 7L24 14L17 21'),
+};
+export const icon = name => `<svg class="line icon" viewBox="0 0 28 28" aria-hidden="true">${ICONS[name]}</svg>`;

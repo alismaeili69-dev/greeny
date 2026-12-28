@@ -1,6 +1,6 @@
 import { seedItems, seedSettings, isPlayer, courseUrl, videosFor } from './data.js';
 import * as P from './planner.js';
-import { artFor, picture, poster, spotStyle } from './art.js';
+import { artFor, picture, icon } from './art.js';
 import { stamp, merge, sync } from './sync.js';
 
 const $ = s => document.querySelector(s);
@@ -15,11 +15,11 @@ const fmt = (d, o) => P.toDate(d).toLocaleDateString('en-GB', o);
 const TABS = ['today', 'library', 'progress'];
 document.querySelectorAll('body > :is(header, main, nav, dialog, #toast)').forEach(n => n.remove()); // left by an older index.html
 document.body.insertAdjacentHTML('afterbegin', `<main id="pages">
-  <div class="snap"><section class="page" data-page="today" aria-label="Today"><header><div class="row"><p id="date"></p><button class="pill" data-act="settings">Settings</button></div><div id="art"></div><h1 id="weekday"></h1>
-    <div id="days"></div><div class="weeks"><button class="text" data-week="-7">Week before</button><button class="text" data-act="now" id="now">Today</button><button class="text" data-week="7">Week after</button></div></header><div class="body"></div><p class="pad soft" id="status"></p></section></div>
+  <div class="snap"><section class="page" data-page="today" aria-label="Today"><header><div class="row"><div class="row"><p id="date"></p><button class="text" data-act="now" id="now">Back to today</button></div><button class="pill" data-act="settings">Settings</button></div>
+    <div class="row"><h1 id="weekday"></h1><div class="weeks"><button data-week="-7" aria-label="Week before">${icon('back')}</button><button data-week="7" aria-label="Week after">${icon('next')}</button></div></div><div id="days"></div></header><div class="body"></div><p class="pad soft" id="status"></p></section></div>
   <div class="snap"><section class="page" data-page="library" aria-label="Library"><header class="plain"><div class="row"><h1>Library</h1><button class="pill" data-act="add" id="add"></button></div><div class="seg"><button data-kind="skill">Skills</button><button data-kind="song">Songs</button></div></header><div class="body"></div></section></div>
   <div class="snap"><section class="page" data-page="progress" aria-label="Progress"><header class="plain"><h1>Progress</h1></header><div class="body"></div></section></div></main>
-<nav aria-label="Main">${TABS.map(t => `<button data-tab="${t}"><span>${t[0].toUpperCase() + t.slice(1)}</span></button>`).join('')}<i id="mark"></i></nav>
+<nav aria-label="Main"><i id="mark"></i>${TABS.map(t => `<button data-tab="${t}">${icon(t)}<span>${t[0].toUpperCase() + t.slice(1)}</span></button>`).join('')}</nav>
 <div id="shade"></div><dialog id="sheet"></dialog><div id="toast" role="status"></div>`);
 const pages = $('#pages'), page = t => pages.children[TABS.indexOf(t)].firstElementChild, body = t => page(t).querySelector('.body');
 
@@ -153,10 +153,7 @@ const art = i => artFor(i.name, i.group);
 const thumb = i => `<span class="art">${picture(art(i))}</span>`;
 function drawToday() {
   const p = plan(day), isToday = day === today(), past = day < today();
-  const scene = P.isWeekend(day) ? 'day' : isToday && new Date().getHours() >= 15 ? 'night' : 'dawn';
   const dir = shown ? Math.sign(P.daysBetween(shown, day)) : 0;
-  if (!$('#art').firstChild) $('#art').innerHTML = poster(scene);
-  $('#art .spot').style.cssText = spotStyle(scene);
   say($('#date'), fmt(day, { day: 'numeric', month: 'long' }));
   if (say($('#weekday'), fmt(day, { weekday: 'long' })) && dir) move($('#weekday'), [{ opacity: 0, transform: `translateX(${dir * 32}px)` }, { opacity: 1, transform: 'none' }]);
   drawDays();
@@ -232,13 +229,15 @@ function draw() { drawToday(); drawLibrary(); drawProgress(); }
 let spots = [], settle;
 function measure() {
   const left = $('nav').getBoundingClientRect().left;
-  spots = [...document.querySelectorAll('nav span')].map(n => { const r = n.getBoundingClientRect(); return [r.left - left, r.width]; });
+  spots = [...document.querySelectorAll('nav svg')].map(n => { const r = n.getBoundingClientRect(); return r.left - left + r.width / 2; });
   follow();
 }
-// The line under the tabs follows the finger.
+// The spot of color behind the tab icons follows the finger, and takes on the color of the page it moves to.
+const COLORS = ['var(--c1)', 'var(--c3)', 'var(--c4)'];
 function follow() {
-  const p = Math.max(0, Math.min(TABS.length - 1, pages.scrollLeft / pages.clientWidth || 0)), a = spots[Math.floor(p)], b = spots[Math.ceil(p)], f = p % 1;
-  if (a) $('#mark').style.transform = `translateX(${a[0] + (b[0] - a[0]) * f}px) scaleX(${(a[1] + (b[1] - a[1]) * f) / 100})`;
+  const p = Math.max(0, Math.min(TABS.length - 1, pages.scrollLeft / pages.clientWidth || 0)), a = Math.floor(p), b = Math.ceil(p), f = p % 1, mark = $('#mark').style;
+  mark.transform = `translateX(${spots[a] + (spots[b] - spots[a]) * f}px)`;
+  mark.background = f ? `color-mix(in srgb, ${COLORS[b]} ${(f * 100).toFixed(1)}%, ${COLORS[a]})` : COLORS[a];
   tab = TABS[Math.round(p)];
   document.querySelectorAll('nav button').forEach(n => n.dataset.tab === tab ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current'));
 }
@@ -255,10 +254,10 @@ pages.addEventListener('scroll', e => {
 }, { passive: true });
 const toTop = () => page(tab).scrollTo({ top: 0, behavior: glide() });
 function go(t) {
-  const line = $('#mark'), from = getComputedStyle(line).transform;
-  line.getAnimations().forEach(a => a.cancel());
+  const mark = $('#mark'), look = () => { const { transform, backgroundColor } = getComputedStyle(mark); return { transform, backgroundColor }; }, from = look();
+  mark.getAnimations().forEach(a => a.cancel());
   slideTo(pages, TABS.indexOf(t) * pages.clientWidth); follow(); settled();
-  line.animate([{ transform: from }, { transform: line.style.transform }], { duration: 420, easing: ease });
+  mark.animate([from, look()], { duration: 420, easing: ease });
 }
 addEventListener('resize', () => { const t = tab; pages.scrollTo({ left: TABS.indexOf(t) * pages.clientWidth, behavior: 'instant' }); measure(); });
 // Sliding a finger along the tab bar switches too.
